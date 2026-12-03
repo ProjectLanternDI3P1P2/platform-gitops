@@ -1,21 +1,24 @@
 # Project Lantern: production authentication
 
 This document describes the production contract between Keycloak, Traefik and
-the Project Lantern frontend. It applies to the public host
+the Project Lantern frontends. It applies to the public host
 `https://groupe7.diiage.org`.
 
 ## What this deployment changes
 
 - Keycloak serves the Lantern theme from the custom image
   `10.4.111.200:18443/lantern/keycloak-theme:v0.1.0`.
-- The frontend uses the `lantern` realm and the `lantern-public` OIDC client at
+- Both frontends use the `lantern` realm and the `lantern-public` OIDC client at
   `https://groupe7.diiage.org/auth`.
 - Traefik validates access tokens before it sends Player, Dungeon, Rewards, and
-  Leaderboard requests to their services. It removes client-provided identity
-  headers, then forwards
+  authenticated Leaderboard requests to their services. It removes
+  client-provided identity headers, then forwards
   `X-User-Id` from `sub`, `X-Username` from `preferred_username`, and `X-Roles`
   from Keycloak's `realm_access` claim. The role claim is forwarded as JSON;
   Leaderboard checks it for the warehouse operator role.
+- The site at `/leaderboard` uses the exact anonymous route
+  `/api/leaderboard/v1/public`. Traefik strips client-provided identity headers
+  on this route as well.
 
 ## Realm safety
 
@@ -70,6 +73,7 @@ realm, configure (or verify) the client below:
 | Standard flow | Enabled |
 | PKCE method | `S256` |
 | Valid redirect URIs | `https://groupe7.diiage.org/*` |
+| Valid post logout redirect URIs | `https://groupe7.diiage.org/*` or `+` to reuse valid redirect URIs |
 | Web origins | `https://groupe7.diiage.org` |
 | Login theme | `lantern` |
 
@@ -83,14 +87,27 @@ Leaderboard warehouse rebuilds. The local realm file defines the role but does
 not assign it to the demo player. Production realm changes are made in Keycloak,
 not through the theme deployment.
 
+## Leaderboard rollout
+
+Publish a `leaderboard-backend` release containing the hero ranking endpoints
+and wait for its signed image promotion. The previously pinned development
+image `dev-5392a2e59afa` predates those endpoints. Apply the public ingress and
+verify that the anonymous endpoint answers before releasing
+`frontend-public`. Once the public site has passed the following checks, the
+game release can remove its leaderboard. Image promotion follows the
+[application delivery process](application-delivery.md).
+
 ## Post-deploy validation
 
 1. Open `https://groupe7.diiage.org/auth/realms/lantern/.well-known/openid-configuration`.
    Its issuer must be `https://groupe7.diiage.org/auth/realms/lantern`.
-2. Sign in through the frontend and check that the Lantern Keycloak theme is
-   used.
-3. Call a Player, Dungeon, or Leaderboard API route without a token: it must return `401`.
-4. Call the same route through the frontend: it must succeed and the receiving
-   service must observe the trusted `X-User-Id` header.
-5. Confirm that `/auth` reaches Keycloak while `/` reaches `frontend-game` on
-   the same host.
+2. Visit `/leaderboard` without signing in and check that it renders. A request
+   to `/api/leaderboard/v1/public` must succeed without a token.
+3. Call `/api/leaderboard/v1/heroes` or a Player or Dungeon API route without a
+   token and verify that it returns `401`.
+4. Sign in from the public leaderboard, check the Lantern Keycloak theme and
+   confirm that the authenticated ranking and the player's statistics load.
+   The services must receive the trusted `X-User-Id` header. Sign out and confirm
+   that the site returns to the public ranking.
+5. Confirm that `/auth` reaches Keycloak, `/` reaches `frontend-public`, and
+   `/game` reaches `frontend-game` on the same host.
