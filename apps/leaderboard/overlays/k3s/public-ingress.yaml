@@ -6,7 +6,7 @@ metadata:
   annotations:
     traefik.ingress.kubernetes.io/router.entrypoints: web
     traefik.ingress.kubernetes.io/router.priority: "200"
-    traefik.ingress.kubernetes.io/router.middlewares: leaderboard-remove-external-identity@kubernetescrd
+    traefik.ingress.kubernetes.io/router.middlewares: leaderboard-leaderboard-remove-external-identity@kubernetescrd
 spec:
   ingressClassName: traefik
   rules:
