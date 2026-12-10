@@ -52,8 +52,6 @@ spec:
               value: https://groupe7.diiage.org
             - name: NUXT_PUBLIC_API_VERSION
               value: v1
-            - name: NUXT_PUBLIC_SITE_URL
-              value: http://public.lantern.diiage
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
