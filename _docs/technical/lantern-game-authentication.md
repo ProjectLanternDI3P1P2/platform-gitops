@@ -99,6 +99,13 @@ game release can remove its leaderboard. Image promotion follows the
 
 ## Post-deploy validation
 
+The public site's browser calls use same-origin `/api` paths. Nuxt SSR uses
+`NUXT_API_GATEWAY_SERVER_URL=https://groupe7.diiage.org` to preserve the host
+used by the Traefik Ingress and the public TLS identity. Before promoting a
+new frontend image, verify DNS resolution, HTTPS connectivity and a successful
+`GET /api/leaderboard/v1/public` from the frontend-public pod network. This also
+checks whether the public address is reachable from inside the cluster.
+
 1. Open `https://groupe7.diiage.org/auth/realms/lantern/.well-known/openid-configuration`.
    Its issuer must be `https://groupe7.diiage.org/auth/realms/lantern`.
 2. Visit `/leaderboard` without signing in and check that it renders. A request

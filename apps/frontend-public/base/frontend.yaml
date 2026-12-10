@@ -47,11 +47,6 @@ spec:
           ports:
             - name: http
               containerPort: 3000
-          env:
-            - name: NUXT_PUBLIC_API_GATEWAY_URL
-              value: https://groupe7.diiage.org
-            - name: NUXT_PUBLIC_API_VERSION
-              value: v1
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
