@@ -9,5 +9,5 @@ resources:
 
 images:
   - name: 10.4.111.200:18443/lantern/frontend-public
-    newTag: v0.2.0
-    digest: sha256:740c320dac44c3752d1fa670f854699ccd5be2e8045562e98df2c7f72808bff7
+    newTag: v0.3.0
+    digest: sha256:a779e7010c06dc5e67d75978a15207d91f4bb793e605683de9615b5b175ad686
