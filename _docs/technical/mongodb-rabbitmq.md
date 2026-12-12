@@ -34,11 +34,11 @@
   `leaderboard-migrator` reste disponible pour les migrations futures.
 - **Topologie RabbitMQ.** Les applications déclarent elles-mêmes leurs exchanges et leurs
   files. Le Job `rabbitmq-provisioning` ajoute seulement les liaisons
-  `<service>.events → progression.events`, reprises de `RabbitMq:Subscriptions` dans
-  `leaderboard-backend`. Chaque producteur ne peut écrire que dans son propre exchange ;
-  seul `leaderboard` peut lire. `leaderboard` a aussi `write` sur `amq.default` : sa file
-  `leaderboard.raw-events` rejette vers `leaderboard.raw-events.dead` par l'exchange par défaut,
-  et RabbitMQ refuse sinon de la déclarer.
+  `<service>.events → progression.events`. Sur K3s, `RawEventConsumer__UseBrokerExchangeOnly`
+  limite la liaison de `leaderboard.raw-events` à `progression.events`. Chaque producteur dispose
+  du droit d'écriture sur son exchange, et `leaderboard` dispose du droit de lecture sur ses files.
+  `leaderboard` dispose aussi du droit d'écriture sur `amq.default` pour acheminer les rejets vers
+  `leaderboard.raw-events.dead`.
 - **Futurs consommateurs.** La configuration de `player-backend` prévoit déjà une file
   (`player.events.v1`, abonnement à `dungeon.events`, rejet vers `lantern.dead-letter`), mais
   aucun code ne la consomme encore. Le jour où un producteur consomme, ajouter ses droits de
@@ -89,13 +89,13 @@ premier démarrage : les changer ensuite se fait à la main dans le serveur.
 
 ## Raccordement des producteurs
 
-Préparé sur la branche `feat/rabbitmq-producers` (une PR séparée, car chaque overlay a son
-CODEOWNER), avec `RabbitMq__Enabled` à `"false"` : l'équipe propriétaire n'a plus qu'à passer
-la valeur à `"true"`.
+L'overlay K3s de Player active RabbitMQ avec le Secret `rabbitmq-credentials` du namespace
+`player`. Les autres producteurs peuvent suivre le modèle de la branche
+`feat/rabbitmq-producers` dans leurs overlays respectifs.
 
 ```yaml
 - name: RabbitMq__Enabled
-  value: "false"
+  value: "true"
 - name: RabbitMq__HostName
   value: rabbitmq.rabbitmq.svc.cluster.local
 - name: RabbitMq__UserName
@@ -105,6 +105,25 @@ la valeur à `"true"`.
 ```
 
 `RabbitMq__ExchangeName` doit rester `<service>.events`, la valeur par défaut des dépôts.
+
+### Collecte d'une participation Player (AB#1044)
+
+Utiliser un environnement de recette isolé. Vérifier la présence des Secrets RabbitMQ et MongoDB,
+la réussite des Jobs `rabbitmq-provisioning` et `mongodb-bootstrap`, puis promouvoir les images
+Player et Leaderboard qui incluent respectivement `ParticipantJoined` et
+`RawEventConsumer__UseBrokerExchangeOnly` avec leurs tags et digests publiés.
+
+1. Vérifier que `player.events` route `player.game-session-participant-joined.v1` vers
+   `progression.events` et qu'un consommateur écoute `leaderboard.raw-events`.
+2. Créer un lobby solo en tant que joueur authentifié. Relever le `sessionId` retourné, puis le
+   `messageId` publié par Player. Capturer le corps AMQP dans une file d'observation temporaire liée
+   à cette clé sur `player.events`.
+3. Chercher le même `messageId` dans `progression_lake.raw_events`. Vérifier `transactionId`,
+   `producer = Player`, `receivedAt` et `parseStatus = Valid`. Comparer les octets capturés au
+   champ binaire `payload` et vérifier que l'enveloppe contient le `sessionId` de l'action.
+4. Répéter avec un arrêt contrôlé du collecteur avant l'écriture MongoDB. Vérifier que la livraison
+   est en cours sans ACK et qu'aucun reçu ne porte encore ce `messageId`. Relancer le collecteur et
+   retrouver le reçu avec le même `messageId`, les mêmes octets et `redelivered = true`.
 
 ## Validation
 
