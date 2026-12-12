@@ -1,0 +1,32 @@
+# Le compte Player publie dans player.events. Le Secret est créé par
+# _scripts/bootstrap-data-services-secrets.ps1.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: player-api
+spec:
+  template:
+    spec:
+      containers:
+        - name: player-api
+          env:
+            - name: RabbitMq__Enabled
+              value: "true"
+            - name: RabbitMq__HostName
+              value: rabbitmq.rabbitmq.svc.cluster.local
+            - name: RabbitMq__Port
+              value: "5672"
+            - name: RabbitMq__VirtualHost
+              value: /
+            - name: RabbitMq__UserName
+              valueFrom:
+                secretKeyRef:
+                  name: rabbitmq-credentials
+                  key: username
+            - name: RabbitMq__Password
+              valueFrom:
+                secretKeyRef:
+                  name: rabbitmq-credentials
+                  key: password
+            - name: RabbitMq__ExchangeName
+              value: player.events

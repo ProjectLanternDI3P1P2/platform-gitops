@@ -9,9 +9,9 @@
 #     pour déclarer la file.
 #
 # Ce qui manque, et que ce Job crée : le routage des exchanges producteurs vers
-# progression.events. Les liaisons exchange -> exchange ci-dessous reprennent la liste
-# "RabbitMq:Subscriptions" de leaderboard-backend (appsettings.json). Les exchanges sont
-# déclarés avec les mêmes paramètres que dans le code, donc sans conflit.
+# progression.events. Les liaisons exchange -> exchange utilisent les clés de routage
+# publiées par les producteurs. Les exchanges sont déclarés avec les mêmes paramètres
+# que dans le code, donc sans conflit.
 #
 # Comptes (vhost "/", valeur par défaut des applications) :
 #   producteur <s>  configure/write sur "<s>.events" uniquement, aucune lecture
@@ -35,6 +35,7 @@ data:
     player.events player.game-session-ended.v1
     player.events player.hero-created.v1
     player.events player.game-session-member-joined.v1
+    player.events player.game-session-participant-joined.v1
     dungeon.events dungeon.dungeon-run-started.v1
     dungeon.events dungeon.room-entered.v1
     dungeon.events dungeon.chest-opened.v1
