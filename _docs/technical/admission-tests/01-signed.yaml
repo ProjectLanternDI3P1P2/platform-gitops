@@ -18,5 +18,15 @@ spec:
       image: 10.4.111.200:18443/lantern/dungeon-backend@sha256:433662fafd923ce63a1096135b04bae6d9ab5d9b6779a5a41ea6d71787a6e09b
       securityContext:
         allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
         capabilities:
           drop: [ALL]
+      resources:
+        requests:
+          cpu: 10m
+          memory: 16Mi
+          ephemeral-storage: 16Mi
+        limits:
+          cpu: 100m
+          memory: 64Mi
+          ephemeral-storage: 64Mi
