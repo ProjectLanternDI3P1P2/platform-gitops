@@ -1,36 +1,52 @@
-# Provisioning idempotent de RabbitMQ via l'API de management, rejoué à chaque synchronisation.
-#
-# Ce que font les applications elles-mêmes (code des dépôts *-backend) :
-#   - chaque producteur déclare son exchange "<service>.events" (topic, durable) ;
-#   - Leaderboard déclare son exchange "progression.events", sa file "leaderboard.raw-events",
-#     sa file de rejet "leaderboard.raw-events.dead" et lie sa file à progression.events ("#").
-#     Le rejet passe par l'exchange par défaut (x-dead-letter-exchange = "",
-#     RabbitMqRawEventConsumer) : RabbitMQ exige alors le droit write sur "amq.default"
-#     pour déclarer la file.
-#
-# Ce qui manque, et que ce Job crée : le routage des exchanges producteurs vers
-# progression.events. Les liaisons exchange -> exchange utilisent les clés de routage
-# publiées par les producteurs. Les exchanges sont déclarés avec les mêmes paramètres
-# que dans le code, donc sans conflit.
-#
-# Comptes (vhost "/", valeur par défaut des applications) :
-#   producteur <s>  configure/write sur "<s>.events" uniquement, aucune lecture
-#   leaderboard     seul consommateur : progression.events et les files "leaderboard.*",
-#                   plus write sur amq.default (rejet vers sa file .dead)
+# Importe la topologie Leaderboard partagée avec Compose via l'API de management.
+# Les producteurs déclarent et alimentent leur exchange. Leaderboard lit sa file.
 apiVersion: v1
 kind: ConfigMap
 metadata:
   name: rabbitmq-provisioning
 data:
-  VHOST: "/"
-  CONSUMER: leaderboard
-  CONSUMER_EXCHANGE: progression.events
-  CONSUMER_DEAD_LETTER_EXCHANGE: amq.default
-  # Regex sans antislash : [.] = un point littéral.
-  CONSUMER_QUEUE_PATTERN: "leaderboard[.].*"
-  PRODUCERS: player dungeon combat rewards
-  # Une ligne par liaison : <exchange producteur> <clé de routage>
-  BINDINGS: |
+  provision.sh: |
+    set -eu
+    API="http://rabbitmq.rabbitmq.svc.cluster.local:15672/api"
+    V='%2F'
+
+    api() {
+      method="$1"; path="$2"; body="$3"
+      curl -fsS -u "$ADMIN_USERNAME:$ADMIN_PASSWORD" -H 'content-type: application/json' \
+        -X "$method" "$API$path" --data-binary "$body" >/dev/null
+    }
+
+    echo "Attente de RabbitMQ..."
+    until curl -fsS -u "$ADMIN_USERNAME:$ADMIN_PASSWORD" "$API/overview" >/dev/null 2>&1; do sleep 5; done
+
+    api POST /definitions @/definitions/leaderboard-definitions.json
+
+    user() {
+      name="$1"; configure="$2"; write="$3"; read="$4"
+      pw=$(cat "/secrets/users/$name")
+      [ -n "$pw" ] || { echo "Mot de passe vide pour $name" >&2; exit 1; }
+      api PUT "/users/$name" "{\"password\":\"$pw\",\"tags\":\"\"}"
+      api PUT "/permissions/$V/$name" \
+        "{\"configure\":\"$configure\",\"write\":\"$write\",\"read\":\"$read\"}"
+      echo "Compte $name : configure=$configure write=$write read=$read"
+    }
+
+    for producer in player dungeon combat rewards; do
+      own="^$producer[.]events\$"
+      user "$producer" "$own" "$own" '^$'
+    done
+    user leaderboard '^$' '^$' '^leaderboard[.]raw-events$'
+
+    # Les liaisons directes sont en place. Supprimer uniquement les anciennes liaisons
+    # sans arguments créées par ce Job vers l'exchange relais. Les files restent en place.
+    while read -r source key; do
+      status=$(curl -sS -u "$ADMIN_USERNAME:$ADMIN_PASSWORD" -o /dev/null -w '%{http_code}' \
+        -X DELETE "$API/bindings/$V/e/$source/e/progression.events/$key")
+      case "$status" in
+        204|404) ;;
+        *) echo "La suppression de $source → progression.events ($key) a échoué ($status)" >&2; exit 1 ;;
+      esac
+    done <<'BINDINGS'
     player.events player.game-session-started.v1
     player.events player.game-session-ended.v1
     player.events player.hero-created.v1
@@ -47,53 +63,7 @@ data:
     rewards.events rewards.inventory-item-consumed.v1
     rewards.events rewards.equipment-changed.v1
     rewards.events rewards.purchase-completed.v1
-  provision.sh: |
-    set -eu
-    API="http://rabbitmq.rabbitmq.svc.cluster.local:15672/api"
-    V=$(printf '%s' "$VHOST" | sed 's|/|%2F|g')
-
-    api() {
-      method="$1"; path="$2"; body="$3"
-      curl -fsS -u "$ADMIN_USERNAME:$ADMIN_PASSWORD" -H 'content-type: application/json' \
-        -X "$method" "$API$path" -d "$body" >/dev/null
-    }
-
-    echo "Attente de RabbitMQ..."
-    until curl -fsS -u "$ADMIN_USERNAME:$ADMIN_PASSWORD" "$API/overview" >/dev/null 2>&1; do sleep 5; done
-
-    api PUT "/vhosts/$V" '{}'
-
-    user() {
-      name="$1"; configure="$2"; write="$3"; read="$4"
-      pw=$(cat "/secrets/users/$name")
-      [ -n "$pw" ] || { echo "Mot de passe vide pour $name" >&2; exit 1; }
-      api PUT "/users/$name" "{\"password\":\"$pw\",\"tags\":\"\"}"
-      api PUT "/permissions/$V/$name" \
-        "{\"configure\":\"$configure\",\"write\":\"$write\",\"read\":\"$read\"}"
-      echo "Compte $name : configure=$configure write=$write read=$read"
-    }
-
-    exchange() {
-      api PUT "/exchanges/$V/$1" '{"type":"topic","durable":true,"auto_delete":false,"internal":false,"arguments":{}}'
-    }
-
-    dot() { printf '%s' "$1" | sed 's|[.]|[.]|g'; }
-
-    for p in $PRODUCERS; do
-      own="^$(dot "$p.events")\$"
-      user "$p" "$own" "$own" '^$'
-    done
-    consumer="^($(dot "$CONSUMER_EXCHANGE")|$CONSUMER_QUEUE_PATTERN)\$"
-    consumer_write="^($(dot "$CONSUMER_EXCHANGE")|$CONSUMER_QUEUE_PATTERN|$(dot "$CONSUMER_DEAD_LETTER_EXCHANGE"))\$"
-    user "$CONSUMER" "$consumer" "$consumer_write" "$consumer"
-
-    exchange "$CONSUMER_EXCHANGE"
-    printf '%s\n' "$BINDINGS" | while read -r source key; do
-      [ -n "$source" ] || continue
-      exchange "$source"
-      api POST "/bindings/$V/e/$source/e/$CONSUMER_EXCHANGE" "{\"routing_key\":\"$key\",\"arguments\":{}}"
-      echo "Liaison $source --[$key]--> $CONSUMER_EXCHANGE"
-    done
+    BINDINGS
     echo "Provisioning RabbitMQ terminé."
 ---
 apiVersion: batch/v1
@@ -121,9 +91,6 @@ spec:
       containers:
         - name: provision
           image: curlimages/curl:8.10.1
-          envFrom:
-            - configMapRef:
-                name: rabbitmq-provisioning
           env:
             - name: ADMIN_USERNAME
               valueFrom:
@@ -153,6 +120,9 @@ spec:
             - name: users
               mountPath: /secrets/users
               readOnly: true
+            - name: definitions
+              mountPath: /definitions
+              readOnly: true
       volumes:
         - name: scripts
           configMap:
@@ -163,3 +133,6 @@ spec:
         - name: users
           secret:
             secretName: rabbitmq-users
+        - name: definitions
+          configMap:
+            name: leaderboard-rabbitmq-definitions
