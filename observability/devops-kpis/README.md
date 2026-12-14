@@ -56,7 +56,7 @@ The [service catalogue](collector/services.json) maps the Argo CD Application an
 
 ### Bootstrap the collector credentials
 
-On an authorized Linux workstation with Bash and kubectl, load the four environment variables from the team's secret store.
+Load the four environment variables from the team's secret store on an authorized workstation.
 
 | Environment variable | Secret key | Access required |
 | --- | --- | --- |
@@ -66,8 +66,8 @@ On an authorized Linux workstation with Bash and kubectl, load the four environm
 
 Use the kubeconfig for the target cluster and the trusted Harbor CA chain in PEM format. The script reads the chain into the `harbor-ca.crt` key.
 
-```bash
-./_scripts/bootstrap-kpi-secrets.sh /path/to/lantern-kubeconfig.yaml /path/to/harbor-ca.pem
+```powershell
+pwsh -File ./_scripts/bootstrap-kpi-secrets.ps1 -KubeConfig '<kubeconfig>' -HarborCaPath '<harbor-ca.pem>'
 ```
 
 The script creates the Secret only if it is missing. It passes the manifest to `kubectl` via stdin. Clear the credentials from the workstation environment after running it. For rotation, update the existing Secret through the operator's secret management process. The collector reads the mounted credentials during polling.
