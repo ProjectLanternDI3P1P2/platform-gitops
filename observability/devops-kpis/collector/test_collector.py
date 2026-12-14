@@ -142,6 +142,57 @@ class CollectorTest(unittest.TestCase):
             self.assertEqual(collector.pod_usage(SERVICE, workload), {"cpu": 0.75, "memory": 48 * 2**20})
             self.assertIsNone(collector.pod_usage(SERVICE, {"active_pods": ["api-one", "unobserved"]}))
 
+    def test_quantity_supports_kubernetes_resource_formats(self):
+        for value, expected in {
+            ".5": 0.5, "1.": 1.0, "750m": 0.75, "48Mi": 48 * 2**20, "1Ei": 2**60,
+            "1E": 10**18, "1e+3": 1000, "25E-3": 0.025,
+        }.items():
+            with self.subTest(value=value):
+                self.assertEqual(collector.quantity(value), expected)
+        for value in ("invalid", "2e+", "1KiB", "1.2.3"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                collector.quantity(value)
+
+    def test_workload_tracks_only_owned_active_pods_and_registry_digests(self):
+        deployment = {
+            "metadata": {"uid": "deployment", "generation": 2},
+            "spec": {"selector": {"matchLabels": {"app": "combat"}}, "replicas": 1,
+                     "template": {"spec": {"containers": [{"name": "api", "resources": {"limits": {"cpu": "1"}}}]}}},
+            "status": {"observedGeneration": 2, "replicas": 1, "availableReplicas": 1, "updatedReplicas": 1},
+        }
+        replica_set = {"metadata": {"uid": "replica", "ownerReferences": [{"uid": "deployment", "controller": True}]}}
+        pod = {
+            "metadata": {"name": "active", "ownerReferences": [{"uid": "replica", "controller": True}]},
+            "status": {
+                "phase": "Running", "conditions": [{"type": "Ready", "status": "True"}],
+                "containerStatuses": [{"name": "api", "state": {"running": {}}, "ready": True,
+                                       "restartCount": 2, "image": IMAGE,
+                                       "imageID": f"docker-pullable://{IMAGE}@{DIGEST}"}],
+            },
+        }
+        unrelated = {"metadata": {"name": "unrelated"}, "status": pod["status"]}
+        completed = {**pod, "status": {"phase": "Succeeded"}}
+        with patch.object(collector, "kubernetes", side_effect=(
+            deployment, {"items": [replica_set]}, {"items": [pod, unrelated, completed]},
+        )):
+            workload = collector.workload_state(SERVICE, IMAGE)
+        self.assertEqual(workload["active_pods"], ["active"])
+        self.assertEqual(workload["ready_pods"], 1)
+        self.assertEqual(workload["active_container_restarts"], 2)
+        self.assertEqual(workload["running"][0]["digest"], DIGEST)
+        self.assertTrue(workload["running"][0]["ready"])
+        self.assertEqual(workload["rollout"], "complete")
+        raw_id = collector.running_image(pod, {**pod["status"]["containerStatuses"][0], "imageID": DIGEST}, IMAGE)
+        self.assertEqual(raw_id["digest"], "")
+
+    def test_snapshot_exception_logs_type_without_upstream_message(self):
+        with patch.object(collector, "collect", side_effect=ValueError("sensitive upstream message")):
+            with self.assertLogs(level="ERROR") as messages:
+                self.assertEqual(collector.collect_service(SERVICE)[0]["source"], "collector")
+        logged = "\n".join(messages.output)
+        self.assertIn("ValueError", logged)
+        self.assertNotIn("sensitive upstream message", logged)
+
     def test_snapshot_emits_events_once_and_marks_complete_service(self):
         metrics = collector.Observations(SERVICE)
         metrics.add("workload_measure", 1, measure="desired")

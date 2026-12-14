@@ -6,4 +6,4 @@ resources:
 configMapGenerator:
   - name: lantern-kpi-collector
     namespace: monitoring
-    files: [collector.py, services.json]
+    files: [collector.py, services.json, endpoints.json]

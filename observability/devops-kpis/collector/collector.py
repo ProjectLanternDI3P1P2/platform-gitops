@@ -18,10 +18,14 @@ from urllib.request import HTTPRedirectHandler, HTTPSHandler, Request, build_ope
 
 ORG = "ProjectLanternDI3P1P2"
 GITOPS = f"/repos/{ORG}/platform-gitops"
-REGISTRY = "10.4.111.200:18443"
+ENDPOINTS = json.loads(Path(__file__).with_name("endpoints.json").read_text())
+REGISTRY = ENDPOINTS["harbor_registry"]
+ARGOCD_URL = ENDPOINTS["argocd_url"]
+SERVICES = json.loads(Path(__file__).with_name("services.json").read_text())
+BEARER = "Bearer "
+OCI_REVISION = "org.opencontainers.image.revision"
 SERVICE_ACCOUNT = Path("/var/run/secrets/kubernetes.io/serviceaccount")
 CREDENTIALS = Path("/credentials")
-SERVICES = json.loads(Path(__file__).with_name("services.json").read_text())
 INTERVAL = 300
 DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 SHA = re.compile(r"[0-9a-f]{40}")
@@ -34,7 +38,8 @@ SONAR_METRICS = (
 )
 FAILURE = {"failure", "timed_out", "startup_failure"}
 EVENT_KINDS = {"ci_completed_timestamp_seconds", "ci_duration_seconds", "ci_check_failed", "argo_sync_failed"}
-QUANTITY = re.compile(r"([-+]?(?:\d+(?:\.\d*)?|\.\d+))((?:[eE][-+]?\d+)|(?:[numkKMGTPE]i?))?")
+QUANTITY = re.compile(r"([+-]?(?:[0-9]*\.[0-9]+|[0-9]+\.?))(.*)")
+QUANTITY_EXPONENT = re.compile(r"[eE][+-]?[0-9]+")
 QUANTITY_SCALE = {
     "": 1, "n": Decimal("1e-9"), "u": Decimal("1e-6"), "m": Decimal("1e-3"),
     "k": 10**3, "M": 10**6, "G": 10**9, "T": 10**12, "P": 10**15, "E": 10**18,
@@ -68,19 +73,19 @@ def credential(name):
 
 def gh(path, query=None, raw=False):
     accept = "application/vnd.github.raw+json" if raw else "application/vnd.github+json"
-    return request("https://api.github.com", path, "Bearer " + credential("github-token"),
+    return request("https://api.github.com", path, BEARER + credential("github-token"),
                    query=query, accept=accept, raw=raw)
 
 
 def kubernetes(path, query=None):
     return request("https://kubernetes.default.svc", path,
-                   "Bearer " + (SERVICE_ACCOUNT / "token").read_text().strip(),
+                   BEARER + (SERVICE_ACCOUNT / "token").read_text().strip(),
                    query=query, ca=SERVICE_ACCOUNT / "ca.crt")
 
 
 def sonar(path, query):
     token = credential("sonar-token")
-    return request("https://sonarcloud.io", path, "Bearer " + token, query=query)
+    return request("https://sonarcloud.io", path, BEARER + token, query=query)
 
 
 def harbor(path, query):
@@ -99,12 +104,16 @@ def evidence(value, expression):
 
 class Observations:
     def __init__(self, service):
-        self.identity = dict(service_id=service["service"], repository=service["repository"], squad=service["squad"])
+        self.identity = {
+            "service_id": service["service"],
+            "repository": service["repository"],
+            "squad": service["squad"],
+        }
         self.rows = []
 
     def add(self, kind, value=1, **fields):
         if math.isfinite(value):
-            self.rows.append(dict(self.identity, kind=kind, value=value, **fields))
+            self.rows.append({**self.identity, "kind": kind, "value": value, **fields})
 
     def source(self, name, task):
         try:
@@ -132,6 +141,26 @@ def completed_jobs(repo, run_id, attempt):
     return jobs
 
 
+def ci_job_metrics(metrics, run, jobs, labels):
+    finishes = [timestamp(job["completed_at"]) for job in jobs if job.get("completed_at")]
+    if finishes and run.get("run_started_at"):
+        duration = max(finishes) - timestamp(run["run_started_at"])
+        if duration >= 0:
+            metrics.add("ci_duration_seconds", duration, **labels)
+
+    steps = [step for job in jobs for step in (job, *job.get("steps", []))]
+    for kind, names in {
+        "build": {"build", "dotnet build", "build image", "build image outside the restricted network"},
+        "test": {"dotnet test", "npm run test:unit", "cypress"},
+    }.items():
+        conclusions = {
+            step.get("conclusion") for step in steps
+            if step["name"].lower().split(" / ")[-1].removeprefix("run ") in names
+        }
+        if conclusions & (FAILURE | {"success"}):
+            metrics.add("ci_check_failed", int(bool(conclusions & FAILURE)), check=kind, **labels)
+
+
 def ci_metrics(metrics, repo, runs):
     if not runs:
         return
@@ -142,14 +171,12 @@ def ci_metrics(metrics, repo, runs):
     partial = False
     jobs_unavailable = False
     events = []
-    for run in runs:
-        if run["status"] != "completed" or not run["conclusion"]:
-            continue
-        labels = dict(run_id=run["id"], attempt=run["run_attempt"], conclusion=run["conclusion"])
+    completed = [run for run in runs if run["status"] == "completed" and run["conclusion"]]
+    for run in completed:
         # GitHub exposes updated_at on runs. Job completion gives a more precise
         # end time for the duration when all jobs are available.
         end = timestamp(run["updated_at"])
-        labels["event_time"] = end
+        labels = {"run_id": run["id"], "attempt": run["run_attempt"], "conclusion": run["conclusion"], "event_time": end}
         metrics.add("ci_completed_timestamp_seconds", end, **labels)
         events.append(end)
         if jobs_unavailable:
@@ -159,25 +186,10 @@ def ci_metrics(metrics, repo, runs):
         except (URLError, TimeoutError) as error:
             partial = True
             jobs_unavailable = not isinstance(error, HTTPError) or error.code != 404
-            continue
         except ValueError:
             partial = True
-            continue
-        finishes = [timestamp(job["completed_at"]) for job in jobs if job.get("completed_at")]
-        if finishes and run.get("run_started_at"):
-            duration = max(finishes) - timestamp(run["run_started_at"])
-            if duration >= 0:
-                metrics.add("ci_duration_seconds", duration, **labels)
-        for kind, names in {
-            "build": {"build", "dotnet build", "build image", "build image outside the restricted network"},
-            "test": {"dotnet test", "npm run test:unit", "cypress"},
-        }.items():
-            conclusions = {
-                step.get("conclusion") for job in jobs for step in [job, *job.get("steps", [])]
-                if step["name"].lower().split(" / ")[-1].removeprefix("run ") in names
-            }
-            if conclusions & (FAILURE | {"success"}):
-                metrics.add("ci_check_failed", int(bool(conclusions & FAILURE)), check=kind, **labels)
+        else:
+            ci_job_metrics(metrics, run, jobs, labels)
     metrics.add("source_available", int(not partial), source="github_ci_jobs")
     if events:
         metrics.add("ci_oldest_observed_timestamp_seconds", min(events))
@@ -259,52 +271,81 @@ def controlled_by(obj, uid):
                for ref in obj["metadata"].get("ownerReferences", []))
 
 
-def workload_state(service, image):
-    ns = service["service"]
-    prefix = f"/apis/apps/v1/namespaces/{ns}"
-    deployment = kubernetes(f'{prefix}/deployments/{service["deployment"]}')
-    match = deployment["spec"]["selector"]
-    if match.get("matchExpressions") or not match.get("matchLabels"):
+def active_pods(namespace, deployment):
+    selector = deployment["spec"]["selector"]
+    if selector.get("matchExpressions") or not selector.get("matchLabels"):
         raise ValueError("unsupported workload selector")
-    query = {"labelSelector": ",".join(f"{key}={value}" for key, value in match["matchLabels"].items())}
-    replica_sets = kubernetes(prefix + "/replicasets", query)["items"]
+    query = {"labelSelector": ",".join(f"{key}={value}" for key, value in selector["matchLabels"].items())}
+    replica_sets = kubernetes(f"/apis/apps/v1/namespaces/{namespace}/replicasets", query)["items"]
     owners = {rs["metadata"]["uid"] for rs in replica_sets if controlled_by(rs, deployment["metadata"]["uid"])}
-    pods = kubernetes(f"/api/v1/namespaces/{ns}/pods", query)["items"]
-    active = [pod for pod in pods if pod.get("status", {}).get("phase") not in {"Succeeded", "Failed"}
-              and not pod["metadata"].get("deletionTimestamp") and any(controlled_by(pod, uid) for uid in owners)]
-    running = []
-    for pod in active:
-        status = pod.get("status", {})
-        for container in status.get("containerStatuses", []):
-            if container["name"] != service["container"] or "running" not in container.get("state", {}):
-                continue
-            image_id = container.get("imageID", "")
-            reference = image_id.split("://", 1)[-1]
-            digest = evidence(reference.removeprefix(image + "@"), DIGEST) if reference.startswith(image + "@") else ""
-            ready = container.get("ready") and any(item["type"] == "Ready" and item["status"] == "True"
-                                                   for item in status.get("conditions", []))
-            running.append(dict(pod=pod["metadata"]["name"], image=container["image"], image_id=image_id,
-                                digest=digest, ready=bool(ready)))
-    spec, status = deployment["spec"], deployment.get("status", {})
+    pods = kubernetes(f"/api/v1/namespaces/{namespace}/pods", query)["items"]
+    return [
+        pod for pod in pods
+        if pod.get("status", {}).get("phase") not in {"Succeeded", "Failed"}
+        and not pod["metadata"].get("deletionTimestamp")
+        and any(controlled_by(pod, uid) for uid in owners)
+    ]
+
+
+def pod_ready(pod):
+    return any(condition["type"] == "Ready" and condition["status"] == "True"
+               for condition in pod.get("status", {}).get("conditions", []))
+
+
+def running_image(pod, container, image):
+    image_id = container.get("imageID", "")
+    reference = image_id.split("://", 1)[-1]
+    prefix = image + "@"
+    digest = evidence(reference.removeprefix(prefix), DIGEST) if reference.startswith(prefix) else ""
+    return {
+        "pod": pod["metadata"]["name"],
+        "image": container["image"],
+        "image_id": image_id,
+        "digest": digest,
+        "ready": bool(container.get("ready") and pod_ready(pod)),
+    }
+
+
+def rollout_state(deployment, desired, available, active_count):
+    if desired == 0:
+        return "scaled_down"
+    status = deployment.get("status", {})
+    if status.get("observedGeneration") != deployment["metadata"]["generation"]:
+        return "progressing"
+    if desired == available == status.get("updatedReplicas", 0) == status.get("replicas", 0) == active_count:
+        return "complete"
+    failure_reasons = {"ProgressDeadlineExceeded", "ReplicaSetCreateError", "FailedCreate"}
+    if any(condition.get("reason") in failure_reasons for condition in status.get("conditions", [])):
+        return "failed"
+    return "progressing"
+
+
+def workload_state(service, image):
+    namespace = service["service"]
+    deployment = kubernetes(f'/apis/apps/v1/namespaces/{namespace}/deployments/{service["deployment"]}')
+    pods = active_pods(namespace, deployment)
+    app_containers = [
+        (pod, container) for pod in pods for container in pod.get("status", {}).get("containerStatuses", [])
+        if container["name"] == service["container"]
+    ]
+    spec = deployment["spec"]
     desired = spec.get("replicas", 1)
-    available = status.get("availableReplicas", 0)
-    observed = status.get("observedGeneration") == deployment["metadata"]["generation"]
-    complete = (observed and desired == available == status.get("updatedReplicas", 0)
-                == status.get("replicas", 0) == len(active))
-    failed = observed and any(condition.get("reason") in {"ProgressDeadlineExceeded", "ReplicaSetCreateError", "FailedCreate"}
-                              for condition in status.get("conditions", []))
-    health = dict(active_pods=[pod["metadata"]["name"] for pod in active],
-                  ready_pods=sum(any(condition["type"] == "Ready" and condition["status"] == "True"
-                                     for condition in pod.get("status", {}).get("conditions", [])) for pod in active))
-    app_status = [container for pod in active for container in pod.get("status", {}).get("containerStatuses", [])
-                  if container["name"] == service["container"]]
-    health["active_container_restarts"] = sum(container["restartCount"] for container in app_status)
-    health["crashloop_containers"] = sum(container.get("state", {}).get("waiting", {}).get("reason") == "CrashLoopBackOff"
-                                         for container in app_status)
-    template_resources = next((container.get("resources", {}) for container in spec["template"]["spec"]["containers"]
-                               if container["name"] == service["container"]), {})
-    return dict(health, running=running, desired=desired, available=available, resources=template_resources,
-                rollout="scaled_down" if desired == 0 else "complete" if complete else "failed" if failed else "progressing")
+    available = deployment.get("status", {}).get("availableReplicas", 0)
+    resources = next((container.get("resources", {}) for container in spec["template"]["spec"]["containers"]
+                      if container["name"] == service["container"]), {})
+    return {
+        "active_pods": [pod["metadata"]["name"] for pod in pods],
+        "ready_pods": sum(pod_ready(pod) for pod in pods),
+        "active_container_restarts": sum(container["restartCount"] for _, container in app_containers),
+        "crashloop_containers": sum(container.get("state", {}).get("waiting", {}).get("reason") == "CrashLoopBackOff"
+                                    for _, container in app_containers),
+        "running": [running_image(pod, container, image) for pod, container in app_containers
+                    if "running" in container.get("state", {})],
+        "desired": desired,
+        "available": available,
+        "resources": resources,
+        "rollout": rollout_state(deployment, desired, available, len(pods)),
+    }
 
 
 def quantity(value):
@@ -312,11 +353,11 @@ def quantity(value):
     if not match:
         raise ValueError("invalid Kubernetes quantity")
     number, suffix = match.groups()
-    if suffix and len(suffix) > 1 and suffix[0] in "eE" and suffix[1:] != "i":
+    if QUANTITY_EXPONENT.fullmatch(suffix):
         return float(Decimal(number + suffix))
-    if suffix not in QUANTITY_SCALE and suffix is not None:
+    if suffix not in QUANTITY_SCALE:
         raise ValueError("unsupported Kubernetes quantity")
-    return float(Decimal(number) * QUANTITY_SCALE[suffix or ""])
+    return float(Decimal(number) * QUANTITY_SCALE[suffix])
 
 
 def pod_usage(service, workload):
@@ -426,110 +467,160 @@ def delivery_jobs(metrics, repo, runs, tags):
     return verified
 
 
-def image_metrics(metrics, repo, artifacts, verified, desired, workload, argo):
-    releases = release_candidates(artifacts)
-    def registry_url(digest):
-        return f"https://{REGISTRY}{harbor_base(repo)}/{digest}"
+def artifact_revision(artifact):
+    return evidence(artifact_labels(artifact).get(OCI_REVISION), SHA)
 
-    if releases:
-        tag, artifact = releases[0]
-        metrics.add("image_info", stage="latest_release", tag=tag, digest=artifact["digest"],
-                    registry_url=registry_url(artifact["digest"]),
-                    source_sha=evidence(artifact_labels(artifact).get("org.opencontainers.image.revision"), SHA))
-    published = max(
-        (artifact for artifact in artifacts if artifact["type"] == "IMAGE"
-         and artifact.get("tags") and evidence(artifact.get("digest"), DIGEST)),
-        key=lambda artifact: artifact["push_time"], default=None,
-    )
-    if published:
-        tags = sorted(tag["name"] for tag in published["tags"])
-        metrics.add("image_info", stage="latest_published", tag=", ".join(tags), digest=published["digest"],
-                    registry_url=registry_url(published["digest"]), source_sha=evidence(artifact_labels(published).get("org.opencontainers.image.revision"), SHA))
 
-    validated = None
+def artifact_tags(artifact):
+    return ", ".join(sorted(tag["name"] for tag in artifact.get("tags") or []))
+
+
+def observe_image(metrics, artifact_path, stage, digest, tag, source_sha, **fields):
+    metrics.add("image_info", stage=stage, digest=digest, tag=tag, source_sha=source_sha,
+                registry_url=f"https://{REGISTRY}{artifact_path}/{digest}", **fields)
+
+
+def latest_published(artifacts):
+    tagged_images = (artifact for artifact in artifacts if artifact["type"] == "IMAGE"
+                     and artifact.get("tags") and evidence(artifact.get("digest"), DIGEST))
+    return max(tagged_images, key=lambda artifact: artifact["push_time"], default=None)
+
+
+def vulnerability_counts(report):
+    counts = (report.get("summary") or {}).get("summary")
+    return counts if report.get("scan_status") == "Success" and isinstance(counts, dict) else None
+
+
+def validation_evidence(tag, digest, sha, artifact, desired):
+    oci_sha = artifact_revision(artifact)
+    if oci_sha and oci_sha != sha:
+        return None
+    counts = vulnerability_counts(scan_result(artifact))
+    if counts is None or counts.get("Critical", 0) != 0:
+        return None
+    if desired == (tag, digest, sha):
+        return "promotion_commit"
+    immutable = any(item["name"] == tag and item.get("immutable") is True for item in artifact["tags"])
+    if immutable and oci_sha == sha:
+        return "immutable_tag_and_oci_revision"
+    return None
+
+
+def observe_validated_release(metrics, artifact_path, releases, verified, desired):
     for tag, artifact in releases:
         sha = verified.get(tag)
         if not sha:
             continue
         digest = artifact["digest"]
-        report = scan_result(artifact)
-        counts = (report.get("summary") or {}).get("summary")
-        oci_sha = evidence(artifact_labels(artifact).get("org.opencontainers.image.revision"), SHA)
-        immutable = any(item["name"] == tag and item.get("immutable") is True for item in artifact["tags"])
-        promotion_matches = desired == (tag, digest, sha)
-        tag_matches = immutable and oci_sha == sha
-        can_validate = ((promotion_matches or tag_matches) and (not oci_sha or oci_sha == sha)
-                        and report.get("scan_status") == "Success" and isinstance(counts, dict)
-                        and counts.get("Critical", 0) == 0)
-        if can_validate:
-            validated = digest
-            metrics.add("image_info", stage="latest_observed_validated_release", tag=tag,
-                        digest=digest, source_sha=sha, registry_url=registry_url(digest),
-                        evidence="promotion_commit" if promotion_matches else "immutable_tag_and_oci_revision")
-            break
+        origin = validation_evidence(tag, digest, sha, artifact, desired)
+        if origin:
+            observe_image(metrics, artifact_path, "latest_observed_validated_release", digest, tag, sha, evidence=origin)
+            return digest
+    return None
 
-    running_digests = {pod["digest"] for pod in workload["running"] if pod["digest"]} if workload else set()
-    published_digest = published["digest"] if published else ""
-    observed_digests = {"running": running_digests, "latest_published": {published_digest} - {""}}
-    if validated:
-        observed_digests["latest_observed_validated_release"] = {validated}
-    artifacts_by_digest = {artifact["digest"]: artifact for artifact in artifacts}
-    for stage, digests in observed_digests.items():
-        for digest in sorted(digests):
-            artifact = artifacts_by_digest.get(digest)
-            if not artifact or not scan_result(artifact):
-                try:
-                    artifact = harbor(f"{harbor_base(repo)}/{digest}", {"with_scan_overview": "true", "with_tag": "true", "with_accessory": "true"})
-                except Exception:
-                    continue
-            report = scan_result(artifact)
-            metrics.add("harbor_scan_info", digest=digest, stage=stage, status=report.get("scan_status", "Unknown"))
-            for accessory in artifact.get("accessories") or []:
-                accessory_type = accessory.get("type", "")
-                accessory_digest = evidence(accessory.get("digest"), DIGEST)
-                if accessory_digest and ("signature" in accessory_type or "attestation" in accessory_type):
-                    metrics.add("harbor_accessory_info", stage=stage, digest=digest, accessory_type=accessory_type,
-                                accessory_digest=accessory_digest)
-            counts = (report.get("summary") or {}).get("summary")
-            if report.get("scan_status") == "Success" and counts is not None:
-                for severity in SEVERITIES:
-                    metrics.add("image_vulnerabilities", counts.get(severity, 0),
-                                digest=digest, stage=stage, severity=severity)
-            sha = evidence(artifact_labels(artifact).get("org.opencontainers.image.revision"), SHA)
-            if not sha and desired and desired[1] == digest:
-                sha = desired[2]
-            if stage == "running":
-                metrics.add("image_info", stage="running", digest=digest, registry_url=registry_url(digest), tag=", ".join(
-                    sorted(tag["name"] for tag in artifact.get("tags") or [])), source_sha=sha)
 
+def observe_scan(metrics, stage, digest, report):
+    metrics.add("harbor_scan_info", digest=digest, stage=stage, status=report.get("scan_status", "Unknown"))
+    counts = vulnerability_counts(report)
+    if counts is not None:
+        for severity in SEVERITIES:
+            metrics.add("image_vulnerabilities", counts.get(severity, 0), digest=digest, stage=stage, severity=severity)
+
+
+def observe_artifact(metrics, artifact_path, stage, digest, artifact, desired):
+    if not artifact or not scan_result(artifact):
+        try:
+            artifact = harbor(f"{artifact_path}/{digest}", {
+                "with_scan_overview": "true", "with_tag": "true", "with_accessory": "true",
+            })
+        except Exception:
+            return
+
+    observe_scan(metrics, stage, digest, scan_result(artifact))
+    for accessory in artifact.get("accessories") or []:
+        kind = accessory.get("type", "")
+        accessory_digest = evidence(accessory.get("digest"), DIGEST)
+        if accessory_digest and ("signature" in kind or "attestation" in kind):
+            metrics.add("harbor_accessory_info", stage=stage, digest=digest, accessory_type=kind,
+                        accessory_digest=accessory_digest)
+
+    if stage == "running":
+        sha = artifact_revision(artifact)
+        if not sha and desired and desired[1] == digest:
+            sha = desired[2]
+        observe_image(metrics, artifact_path, stage, digest, artifact_tags(artifact), sha)
+
+
+def workload_healthy(workload):
+    desired = workload["desired"]
+    running = workload["running"]
+    return (workload["rollout"] == "complete" and desired > 0
+            and len(running) == desired and all(pod["ready"] for pod in running))
+
+
+def synced_healthy(argo_status):
+    return (argo_status.get("sync", {}).get("status") == "Synced"
+            and argo_status.get("health", {}).get("status") == "Healthy")
+
+
+def observe_healthy_sync(metrics, argo_status):
+    revision = argo_status["sync"].get("revision")
+    history = [item for item in argo_status.get("history", []) if item["revision"] == revision]
+    if history:
+        last = max(history, key=lambda item: item["deployedAt"])
+        metrics.add("healthy_matching_sync_timestamp_seconds", timestamp(last["deployedAt"]))
+
+
+def observe_delivery_assessment(metrics, workload, argo, desired, running_digests, published_digest, validated):
     comparable = bool(workload and workload["running"]) and all(pod["digest"] for pod in workload["running"])
     if comparable and published_digest:
         metrics.add("running_image_matches", int(running_digests == {published_digest}), reference="latest_published")
     if not comparable or not argo or not desired or not desired[1]:
         metrics.add("delivery_assessment_info", status="insufficient_evidence")
         return
+
     matches_gitops = running_digests == {desired[1]}
     metrics.add("running_image_matches", int(matches_gitops), reference="gitops")
     argo_status = argo.get("status", {})
-    sync = argo_status.get("sync", {})
-    healthy = (workload["rollout"] == "complete" and workload["desired"] > 0
-               and len(workload["running"]) == workload["desired"]
-               and all(pod["ready"] for pod in workload["running"]))
-    synchronized = (sync.get("status") == "Synced"
-                    and argo_status.get("health", {}).get("status") == "Healthy")
-    if healthy and synchronized and matches_gitops:
-        history = [item for item in argo_status.get("history", []) if item["revision"] == sync.get("revision")]
-        if history:
-            last = max(history, key=lambda item: item["deployedAt"])
-            metrics.add("healthy_matching_sync_timestamp_seconds", timestamp(last["deployedAt"]))
+    healthy_rollout = matches_gitops and workload_healthy(workload) and synced_healthy(argo_status)
+    if healthy_rollout:
+        observe_healthy_sync(metrics, argo_status)
 
     if not validated:
         assessment = "insufficient_evidence"
-    elif healthy and synchronized and matches_gitops and desired[1] == validated:
+    elif healthy_rollout and desired[1] == validated:
         assessment = "confirmed"
     else:
         assessment = "differs_or_unhealthy"
     metrics.add("delivery_assessment_info", status=assessment)
+
+
+def image_metrics(metrics, repo, artifacts, verified, desired, workload, argo):
+    releases = release_candidates(artifacts)
+    artifact_path = harbor_base(repo)
+    if releases:
+        tag, artifact = releases[0]
+        observe_image(metrics, artifact_path, "latest_release", artifact["digest"], tag, artifact_revision(artifact))
+    published = latest_published(artifacts)
+    published_digest = ""
+    if published:
+        published_digest = published["digest"]
+        observe_image(metrics, artifact_path, "latest_published", published_digest,
+                      artifact_tags(published), artifact_revision(published))
+
+    validated = observe_validated_release(metrics, artifact_path, releases, verified, desired)
+    running = workload["running"] if workload else []
+    running_digests = {pod["digest"] for pod in running if pod["digest"]}
+    observed_digests = {
+        "running": running_digests,
+        "latest_published": {published_digest} - {""},
+        "latest_observed_validated_release": {validated} - {None},
+    }
+    by_digest = {artifact["digest"]: artifact for artifact in artifacts}
+    for stage, digests in observed_digests.items():
+        for digest in sorted(digests):
+            observe_artifact(metrics, artifact_path, stage, digest, by_digest.get(digest), desired)
+    observe_delivery_assessment(metrics, workload, argo, desired, running_digests, published_digest, validated)
 
 
 def collect(service, metrics):
@@ -540,7 +631,7 @@ def collect(service, metrics):
                 github_url=f"https://github.com/{ORG}/{name}",
                 sonar_url=f'https://sonarcloud.io/dashboard?id={service["sonar"]}' if service["sonar"] else "",
                 harbor_url=f"https://{REGISTRY}{harbor_base(name)}",
-                argocd_url=f"https://10.4.111.200:8443/applications/argocd/{ns}")
+                argocd_url=f"{ARGOCD_URL}/applications/argocd/{ns}")
 
     commit = metrics.source("github_commit", lambda: gh(f"{repo}/commits", {"per_page": 1}))
     if commit:
@@ -579,7 +670,10 @@ def collect_service(service):
     try:
         collect(service, metrics)
     except (ValueError, KeyError, TypeError, IndexError) as error:
-        logging.error("%s snapshot %s", service["service"], type(error).__name__)
+        # Exception messages from upstream inputs can contain sensitive data.
+        safe_error = RuntimeError(type(error).__name__)
+        logging.exception("%s snapshot", service["service"],
+                          exc_info=(RuntimeError, safe_error, error.__traceback__))
         metrics.add("source_available", 0, source="collector")
     return metrics.rows
 
@@ -597,11 +691,10 @@ def emit_snapshot(rows, snapshot, recent_events):
                 recent_events.popitem(last=False)
         else:
             service_id = row["service_id"]
-        print("LANTERN_KPI " + json.dumps(dict(row, snapshot=snapshot), separators=(",", ":")))
+        print("LANTERN_KPI " + json.dumps({**row, "snapshot": snapshot}, separators=(",", ":")))
     # Emit a marker only after the service's snapshot rows have been written.
     if service_id:
-        marker = dict(kind="collector_snapshot", service_id=service_id, snapshot=snapshot,
-                      value=snapshot)
+        marker = {"kind": "collector_snapshot", "service_id": service_id, "snapshot": snapshot, "value": snapshot}
         print("LANTERN_KPI " + json.dumps(marker, separators=(",", ":")))
 
 
