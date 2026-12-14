@@ -15,3 +15,4 @@ resources:
   - mongodb.yaml
   - rabbitmq.yaml
   - cert-manager.yaml
+  - kyverno.yaml
