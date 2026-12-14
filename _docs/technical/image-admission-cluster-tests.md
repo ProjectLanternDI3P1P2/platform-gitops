@@ -44,7 +44,7 @@ docker push "${img}:wrong-key"                # note the digest printed at the e
 cosign sign --key cosign.key --tlog-upload=false --allow-insecure-registry "${img}@sha256:<digest>"
 ```
 
-Put the digest in `03-wrong-key.yaml` (`DIGEST_WRONG_KEY`). For case 2, put the
+The digest of the `wrong-key` image is already set in `03-wrong-key.yaml`. For case 2, put the
 digest of an unsigned artifact in `02-unsigned.yaml` (`DIGEST_UNSIGNED`).
 If the Harbor scan of `busybox` reports a CRITICAL finding, pulls are blocked:
 pick another small image.
