@@ -44,7 +44,7 @@ The [service catalogue](collector/services.json) maps the Argo CD Application an
 
 1. Confirm the existing Kubernetes Loki datasource on `grafana-01` and check that `{job="kubernetes-pods"}` returns live logs. Confirm that the Alloy DaemonSet has picked up the HTTPS configuration and check TLS errors in Alloy using the existing logging runbook.
 2. Confirm the `monitoring` namespace and the resource metrics API. From an authorized cluster workstation, use `kubectl get apiservice v1beta1.metrics.k8s.io` and `kubectl top pods -n combat`. If the API is unavailable, the other KPI panels can still operate while CPU and memory usage stay unavailable.
-3. After review and merge, reconcile the platform AppProjects and parent Application using the ordinary GitOps bootstrap. Verify `lantern-observability-k3s` is present. Use the existing secret provisioning process to create `monitoring/lantern-kpi-api`. Ensure HTTPS egress to GitHub, SonarQube Cloud and the approved Harbor endpoint. Verify the pinned Python image can be pulled under existing admission policy and manually sync `devops-kpis`.
+3. After review and merge, reconcile the platform AppProjects and parent Application using the ordinary GitOps bootstrap. Verify `lantern-observability-k3s` is present. Bootstrap `monitoring/lantern-kpi-api` from an authorized workstation as described below. Ensure HTTPS egress to GitHub, SonarQube Cloud and the approved Harbor endpoint. Verify the pinned Python image can be pulled under existing admission policy and manually sync `devops-kpis`.
 4. Include the Grafana Ansible role in the host playbook, check it against `grafana-01`, then apply it during the normal maintenance window. A change to the dashboard provider notifies a Grafana restart. Updated dashboard JSON is picked up by file polling. Select the Kubernetes Loki datasource on each dashboard.
 
 ```yaml
@@ -54,12 +54,23 @@ The [service catalogue](collector/services.json) maps the Argo CD Application an
     - role: /path/to/platform-gitops/observability/devops-kpis/grafana/ansible
 ```
 
-| Secret key | Access required |
-| --- | --- |
-| `github-token` | Fine-grained Actions read on the seven service repositories and Contents read on those repositories and `platform-gitops`. |
-| `sonar-token` | Browse access to the five configured SonarQube Cloud projects. |
-| `harbor-user`, `harbor-token` | Read-only Harbor project principal with artifact and scan visibility in `lantern`. |
-| `harbor-ca.crt` | Trusted CA PEM for the private Harbor endpoint. |
+### Bootstrap the collector credentials
+
+Load the four environment variables from the team's secret store on an authorized workstation.
+
+| Environment variable | Secret key | Access required |
+| --- | --- | --- |
+| `LANTERN_KPI_GITHUB_TOKEN` | `github-token` | Fine-grained Actions read on the seven service repositories and Contents read on those repositories and `platform-gitops`. |
+| `LANTERN_KPI_SONAR_TOKEN` | `sonar-token` | Browse access to the five configured SonarQube Cloud projects. |
+| `LANTERN_KPI_HARBOR_USER` and `LANTERN_KPI_HARBOR_TOKEN` | `harbor-user` and `harbor-token` | Read-only Harbor project principal with artifact and scan visibility in `lantern`. |
+
+Use the kubeconfig for the target cluster and the trusted Harbor CA chain in PEM format. The script reads the chain into the `harbor-ca.crt` key.
+
+```powershell
+pwsh -File ./_scripts/bootstrap-kpi-secrets.ps1 -KubeConfig '<kubeconfig>' -HarborCaPath '<harbor-ca.pem>'
+```
+
+The script creates the Secret only if it is missing. It passes the manifest to `kubectl` via stdin. Clear the credentials from the workstation environment after running it. For rotation, update the existing Secret through the operator's secret management process. The collector reads the mounted credentials during polling.
 
 ## Validation and troubleshooting
 
