@@ -1,6 +1,8 @@
 import contextlib
 import io
 import json
+import shutil
+import subprocess
 import unittest
 from collections import OrderedDict
 from pathlib import Path
@@ -37,6 +39,34 @@ class CollectorTest(unittest.TestCase):
                 tag, digest = collector.gitops_reference(path.read_text(), image)
                 self.assertTrue(tag)
                 self.assertFalse(digest and not collector.DIGEST.fullmatch(digest))
+
+    @unittest.skipUnless(shutil.which("kubectl"), "kubectl is required to render the workloads")
+    def test_catalog_matches_rendered_workloads_and_permissions(self):
+        import yaml
+
+        collector_dir = Path(__file__).resolve().parent
+        platform = collector_dir.parents[2]
+        rbac = list(yaml.safe_load_all((collector_dir / "rbac.yaml").read_text()))
+        role = next(doc for doc in rbac if doc["kind"] == "ClusterRole"
+                    and doc["metadata"]["name"] == "lantern-kpi-workload-reader")
+        deployment_rule = next(rule for rule in role["rules"] if rule["resources"] == ["deployments"])
+        self.assertEqual(set(deployment_rule["resourceNames"]),
+                         {service["deployment"] for service in collector.SERVICES})
+        for service in collector.SERVICES:
+            namespace = service["service"]
+            with self.subTest(service=namespace):
+                overlay = platform / "apps" / namespace / "overlays/k3s"
+                rendered = subprocess.check_output(["kubectl", "kustomize", str(overlay)], text=True)
+                deployments = [
+                    doc for doc in yaml.safe_load_all(rendered) if doc["kind"] == "Deployment"
+                    and doc["metadata"]["namespace"] == namespace
+                    and doc["metadata"]["name"] == service["deployment"]
+                ]
+                self.assertEqual(len(deployments), 1)
+                containers = deployments[0]["spec"]["template"]["spec"]["containers"]
+                self.assertIn(service["container"], {container["name"] for container in containers})
+                self.assertTrue(any(doc["kind"] == "RoleBinding" and doc["metadata"]["namespace"] == namespace
+                                    and doc["roleRef"]["name"] == role["metadata"]["name"] for doc in rbac))
 
     def test_gitops_trace_is_bound_to_the_declared_digest(self):
         overlay = f"images:\n  - name: {IMAGE}\n    newTag: v1.2.0\n    digest: {DIGEST}\n"

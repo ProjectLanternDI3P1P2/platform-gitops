@@ -5,7 +5,7 @@ metadata:
 rules:
   - apiGroups: [apps]
     resources: [deployments]
-    resourceNames: [api, frontend-game, frontend-public, player-api]
+    resourceNames: [combat-api, dungeon-api, frontend-game, frontend-public, leaderboard-api, player-api, rewards-api]
     verbs: [get]
   - apiGroups: [apps]
     resources: [replicasets]
