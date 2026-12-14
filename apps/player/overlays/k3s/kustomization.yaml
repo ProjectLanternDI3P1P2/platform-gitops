@@ -20,6 +20,8 @@ patches:
 
   - path: rabbitmq.yaml
 
+  - path: grpc.yaml
+
 # Déployer une nouvelle version = changer le tag. Toujours un tag fixe (vX.Y.Z), jamais "latest".
 images:
   - name: 10.4.111.200:18443/lantern/player-backend
