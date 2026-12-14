@@ -15,6 +15,8 @@ spec:
     # Sauvegardes PostgreSQL (US-10 T10.04) : cert-manager et plugin Barman Cloud de CloudNativePG
     - https://charts.jetstack.io
     - https://cloudnative-pg.github.io/charts
+    # US-07 - Kubernetes security policies
+    - https://kyverno.github.io/kyverno/
   destinations:
     - namespace: argocd
       server: https://kubernetes.default.svc
@@ -41,6 +43,9 @@ spec:
     # Le plugin Barman Cloud doit être dans le namespace de l'opérateur CloudNativePG.
     - namespace: cnpg-system
       server: https://kubernetes.default.svc
+      # US-07 - Kyverno namespace
+    - namespace: kyverno
+      server: https://kubernetes.default.svc
   clusterResourceWhitelist:
     - group: ""
       kind: Namespace
@@ -60,6 +65,15 @@ spec:
       kind: StorageClass
     - group: scheduling.k8s.io
       kind: PriorityClass
+       # US-07 - Kyverno reports server (if enabled)
+    - group: apiregistration.k8s.io
+      kind: APIService
+    # US-07 - Image signature and provenance verification
+    - group: policies.kyverno.io
+      kind: ImageValidatingPolicy
+    # US-07 - Allowed image registries
+    - group: policies.kyverno.io
+      kind: ValidatingPolicy
   # Harbor needs an explicit credential-preserving adoption review before sync.
   # Its current internal database password is deliberately absent from Git.
   syncWindows:
