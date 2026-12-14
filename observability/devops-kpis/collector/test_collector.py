@@ -149,7 +149,7 @@ class CollectorTest(unittest.TestCase):
         }.items():
             with self.subTest(value=value):
                 self.assertEqual(collector.quantity(value), expected)
-        for value in ("invalid", "2e+", "1KiB", "1.2.3"):
+        for value in ("invalid", "2e+", "1KiB", "1.2.3", "1e2m", "1_000"):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 collector.quantity(value)
 

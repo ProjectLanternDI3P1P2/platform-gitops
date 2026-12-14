@@ -38,8 +38,8 @@ SONAR_METRICS = (
 )
 FAILURE = {"failure", "timed_out", "startup_failure"}
 EVENT_KINDS = {"ci_completed_timestamp_seconds", "ci_duration_seconds", "ci_check_failed", "argo_sync_failed"}
-QUANTITY = re.compile(r"([+-]?(?:[0-9]*\.[0-9]+|[0-9]+\.?))(.*)")
-QUANTITY_EXPONENT = re.compile(r"[eE][+-]?[0-9]+")
+QUANTITY_NUMBER = re.compile(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)")
+QUANTITY_EXPONENT = re.compile(r"[+-]?\d+")
 QUANTITY_SCALE = {
     "": 1, "n": Decimal("1e-9"), "u": Decimal("1e-6"), "m": Decimal("1e-3"),
     "k": 10**3, "M": 10**6, "G": 10**9, "T": 10**12, "P": 10**15, "E": 10**18,
@@ -349,14 +349,18 @@ def workload_state(service, image):
 
 
 def quantity(value):
-    match = QUANTITY.fullmatch(str(value))
-    if not match:
-        raise ValueError("invalid Kubernetes quantity")
-    number, suffix = match.groups()
-    if QUANTITY_EXPONENT.fullmatch(suffix):
-        return float(Decimal(number + suffix))
+    text = str(value)
+    suffix_length = 2 if text.endswith("i") else int(text[-1:].isalpha())
+    number, suffix = text, ""
+    if suffix_length:
+        number, suffix = text[:-suffix_length], text[-suffix_length:]
     if suffix not in QUANTITY_SCALE:
         raise ValueError("unsupported Kubernetes quantity")
+    mantissa, marker, exponent = number.lower().partition("e")
+    if not QUANTITY_NUMBER.fullmatch(mantissa):
+        raise ValueError("invalid Kubernetes quantity")
+    if marker and (suffix or not QUANTITY_EXPONENT.fullmatch(exponent)):
+        raise ValueError("invalid Kubernetes quantity exponent")
     return float(Decimal(number) * QUANTITY_SCALE[suffix])
 
 
