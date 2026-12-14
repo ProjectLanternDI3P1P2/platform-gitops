@@ -18,3 +18,8 @@ spec:
               value: http://front.lantern.diiage
             - name: Cors__AllowedOrigins__1
               value: http://public.lantern.diiage
+            - name: ConnectionStrings__Redis
+              valueFrom:
+                secretKeyRef:
+                  name: redis-connection
+                  key: connection-string

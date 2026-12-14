@@ -74,7 +74,7 @@ function Initialize-Secret([string]$Namespace, [string]$Name, [hashtable]$Defaul
     return $Default
 }
 
-foreach ($namespace in @('mongodb', 'rabbitmq')) {
+foreach ($namespace in @('mongodb', 'rabbitmq', 'redis')) {
     Invoke-KubectlJson @{ apiVersion = 'v1'; kind = 'Namespace'; metadata = @{ name = $namespace } }
 }
 
@@ -110,4 +110,17 @@ foreach ($user in @($consumer) + $producers) {
     Initialize-Secret $user 'rabbitmq-credentials' @{ username = $user; password = $rabbitUsers[$user] } 'kubernetes.io/basic-auth' | Out-Null
 }
 
-Write-Host 'MongoDB and RabbitMQ secrets are ready.'
+# --- Redis -----------------------------------------------------------------
+$redisPassword = New-RandomPassword
+$redisAuth = Initialize-Secret 'redis' 'redis-auth' @{
+    password = $redisPassword
+    'users.acl' = "user default on >$redisPassword ~* &* +@all"
+}
+if (-not $redisAuth['password'] -or -not $redisAuth['users.acl']) {
+    throw "redis/redis-auth must contain 'password' and 'users.acl': complete it by hand, then run this script again."
+}
+Initialize-Secret 'dungeon' 'redis-connection' @{
+    'connection-string' = "redis.redis.svc.cluster.local:6379,password=$($redisAuth['password']),abortConnect=false"
+} | Out-Null
+
+Write-Host 'MongoDB, RabbitMQ and Redis secrets are ready.'

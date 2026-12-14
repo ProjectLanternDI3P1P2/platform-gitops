@@ -1,6 +1,6 @@
 # Platform
 
-The Argo CD `platform` Application groups nine child Applications:
+The platform project contains shared services registered by the parent Application or by the full K3s bootstrap:
 
 | Application | Source | Destination | Adoption |
 | --- | --- | --- | --- |
@@ -13,6 +13,7 @@ The Argo CD `platform` Application groups nine child Applications:
 | longhorn | longhorn 1.12.1 | longhorn-system | Existing Helm release; manual sync |
 | traefik | platform/traefik/k3s | kube-system | HelmChartConfig only; K3s owns the workloads |
 | rabbitmq | platform/rabbitmq | rabbitmq | Shared message broker; manual sync ([details](../_docs/technical/mongodb-rabbitmq.md)) |
+| redis | platform/redis | redis | Ephemeral authenticated SignalR backplane; automatic sync without pruning |
 
 Use the `lantern-platform-k3s` project filter in Argo CD. Open `platform` to
 see child Applications, then open a child to inspect its resources and diff.
