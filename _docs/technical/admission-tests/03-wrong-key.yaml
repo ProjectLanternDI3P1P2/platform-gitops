@@ -1,0 +1,23 @@
+# Case 3: image signed with another key. Expected: rejected.
+# Replace DIGEST_WRONG_KEY with the digest of lantern/admission-test:wrong-key
+# (created by the procedure, signed with a throwaway key).
+apiVersion: v1
+kind: Pod
+metadata:
+  name: t3-wrong-key
+  namespace: admission-test
+spec:
+  automountServiceAccountToken: false
+  imagePullSecrets:
+    - name: harbor-pull
+  securityContext:
+    runAsNonRoot: true
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: app
+      image: 10.4.111.200:18443/lantern/admission-test@DIGEST_WRONG_KEY
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: [ALL]

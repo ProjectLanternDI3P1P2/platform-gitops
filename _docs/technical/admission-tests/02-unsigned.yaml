@@ -1,0 +1,24 @@
+# Case 2: image without signature. Expected: rejected.
+# Replace DIGEST_UNSIGNED with the digest of an unsigned artifact of the project
+# (see the procedure). frontend-game main-latest was unsigned on 2026-11-27:
+# sha256:a463c65a7176de03544dafd14e47ee076f248356691eef4ea310015f753830ab
+apiVersion: v1
+kind: Pod
+metadata:
+  name: t2-unsigned
+  namespace: admission-test
+spec:
+  automountServiceAccountToken: false
+  imagePullSecrets:
+    - name: harbor-pull
+  securityContext:
+    runAsNonRoot: true
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: app
+      image: 10.4.111.200:18443/lantern/frontend-game@DIGEST_UNSIGNED
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: [ALL]
