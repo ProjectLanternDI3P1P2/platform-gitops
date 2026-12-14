@@ -51,7 +51,7 @@ cosign tree --allow-insecure-registry "$IMAGE@$DIGEST"
 
 - **Pod in `ImagePullBackOff`, event with HTTP 412**: Harbor refused the pull. Since 2026-11-27 both controls are enabled on `lantern`: the image must be signed with cosign and must not have CRITICAL vulnerabilities. Open the artifact in Harbor: the Signed column and the Vulnerabilities column give the reason. `kubectl describe pod` shows the message. The message seen on an unsigned image is `PROJECTPOLICYVIOLATION: The image is not signed by cosign.` Harbor checks the signature first: an image that is both unsigned and CRITICAL only reports the signature.
 - **Fix for an unsigned image**: do not push it by hand. Publish a `vX.Y.Z` release of the service so the shared workflow scans, signs and promotes it (the image of the overlay is then replaced by a signed tag and digest).
-- **Rejection by the admission policy of the cluster (US-15, T15.1)**: the message states the image, the rule (unsigned, wrong key, missing provenance, registry not allowed) and the date. The audit event goes to the monitoring stack. *To complete when the policy engine is in place.*
+- **Rejection by the admission policy of the cluster (US-15, T15.1)**: the message states the image, the rule (unsigned, wrong key, missing provenance, registry not allowed) and the date. Kyverno reports it in the policy reports and in its logs, which Alloy sends to Loki (`{namespace="kyverno"} |= "verify-lantern-images"`). Audit mode only reports, Enforce mode refuses the pod. Details: [admission tests](image-admission-cluster-tests.md) and [exceptions and audit events](image-admission-exceptions.md). Policy: [platform/kyverno](../../platform/kyverno/README.md).
 - **The image is in the overlay by tag only**: it is not protected by the signature. The overlay must reference the digest (see the ADR).
 
 First thing to check in all cases: does the deployed digest in the overlay match a signed artifact in Harbor.
@@ -62,7 +62,7 @@ Only the Security team can approve. Maximum duration: 7 days.
 
 1. Open a work item with: image and digest, reason, risk accepted, requested duration, owner.
 2. Security approves in the work item (comment with name and date).
-3. Apply the exception, for a vulnerability: in Harbor, project `lantern`, Configuration, CVE allowlist, add the CVE identifiers and set the **expiry date** (7 days maximum). For a signature or provenance exception: *procedure to complete with the policy engine (US-15, T15.3)*. Until then Harbor Cosign enforcement has no per-image exception: the only options are to sign the image through the pipeline or to roll back the setting (section 10), which needs the same approval and is logged.
+3. Apply the exception, for a vulnerability: in Harbor, project `lantern`, Configuration, CVE allowlist, add the CVE identifiers and set the **expiry date** (7 days maximum). For a signature or provenance exception on the cluster: a time-limited Kyverno `PolicyException`, see [exceptions and audit events](image-admission-exceptions.md) (applies once Kyverno is installed). Harbor Cosign enforcement has no per-image exception: the only options are to sign the image through the pipeline or to roll back the setting (section 10), which needs the same approval and is logged.
 4. Log the exception and its use in the work item.
 5. Revoke: remove the CVE from the allowlist (or let it expire) and close the work item. An expired exception must not allow the deployment any more: check it on the expiry date.
 
@@ -71,16 +71,16 @@ Never disable the scan, the signature or the provenance checks without a documen
 ## 6. Rotate the signing key (every 12 months, next: 2027-11-25)
 
 1. On a trusted machine: `cosign generate-key-pair` with a strong password. Store `cosign.key` and the password in the vault (collection Security) before anything else.
-2. Add the new public key to the trusted keys of the policy engine, **keeping the old one** during the transition.
+2. Add the new public key to the trusted keys of the Kyverno policy (`platform/kyverno/policies/verify-lantern-images.yaml`, add a second entry under `attestors`), **keeping the old one** during the transition.
 3. Update the organization secrets `COSIGN_PRIVATE_KEY` and `COSIGN_PASSWORD`.
 4. Open a pull request on platform-gitops that replaces the public key in the step "Verify signature" of `publish-and-promote.yaml`. After the merge, update the pin of each service.
 5. Re-sign the images that are currently deployed with the new key (by digest), without rebuilding them.
-6. After every deployed image is signed with the new key, remove the old public key from the policy engine and archive the old private key as revoked in the vault.
+6. After every deployed image is signed with the new key, remove the old public key from the Kyverno policy and archive the old private key as revoked in the vault.
 7. Delete the key file from the working machine.
 
 ## 7. Suspected compromise of the key, of the Harbor robot or of an image
 
-1. Revoke at once: disable the Harbor robot of the CD, and remove the compromised public key from the policy engine.
+1. Revoke at once: disable the Harbor robot of the CD, and remove the compromised public key from the Kyverno policy (pull request, or `kubectl edit clusterpolicy verify-lantern-images` in an emergency, logged in a work item).
 2. Report to the Security team without delay.
 3. Generate a new key pair (section 6, steps 1 to 4), create a new robot account and update the secrets.
 4. Rescan the images concerned, redeploy from a verified build, re-sign the trusted images.

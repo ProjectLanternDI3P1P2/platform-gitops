@@ -1,0 +1,32 @@
+# The public site reads this exact route without a player session.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: api-gateway-leaderboard-public
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: web
+    traefik.ingress.kubernetes.io/router.priority: "200"
+    traefik.ingress.kubernetes.io/router.middlewares: leaderboard-leaderboard-remove-external-identity@kubernetescrd
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: api.lantern.diiage
+      http:
+        paths:
+          - path: /api/leaderboard/v1/public
+            pathType: Exact
+            backend:
+              service:
+                name: leaderboard-api
+                port:
+                  name: http
+    - host: groupe7.diiage.org
+      http:
+        paths:
+          - path: /api/leaderboard/v1/public
+            pathType: Exact
+            backend:
+              service:
+                name: leaderboard-api
+                port:
+                  name: http

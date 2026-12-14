@@ -1,0 +1,120 @@
+# Image admission policy for the Lantern namespaces (US-15, T15.1).
+# Draft written for review. Starts in Audit mode: violations are reported,
+# nothing is blocked. Switch to Enforce only after the checklist in
+# platform/kyverno/README.md is complete.
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: verify-lantern-images
+  annotations:
+    policies.kyverno.io/title: Verify signed and traceable Lantern images
+    policies.kyverno.io/category: Supply chain
+    policies.kyverno.io/severity: high
+    policies.kyverno.io/subject: Pod
+    policies.kyverno.io/description: >-
+      Images from the Harbor project lantern must carry a Cosign signature made
+      with the CI signing key and a signed SLSA provenance attestation. Pods of
+      the application namespaces may only use images from that project, except
+      the listed database images.
+spec:
+  # Audit while the policy is being validated. Change to Enforce afterwards.
+  validationFailureAction: Audit
+  # Ignore: if Kyverno is down, pods are still admitted. Use Fail only once
+  # Kyverno runs with several replicas (see the README).
+  failurePolicy: Ignore
+  webhookTimeoutSeconds: 30
+  background: false
+  rules:
+    - name: verify-signature
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+      verifyImages:
+        - type: Cosign
+          imageReferences:
+            - "10.4.111.200:18443/lantern/*"
+          # The overlays already pin the digest. Kyverno must not rewrite pods.
+          mutateDigest: false
+          verifyDigest: true
+          required: true
+          attestors:
+            - count: 1
+              entries:
+                - keys:
+                    # Public key of the CI signing key, the same as in
+                    # .github/workflows/publish-and-promote.yaml (not a secret).
+                    publicKeys: |-
+                      -----BEGIN PUBLIC KEY-----
+                      MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEuzJkzYykYXv2YxnlsN1cMQeT2P3+
+                      I8YGkReMBpnrseyZKWJLQ+GEd0hcGiWbt99YmClZd55L7kXBDnvyoAjdkQ==
+                      -----END PUBLIC KEY-----
+                    # No transparency log: the pipeline signs with --tlog-upload=false
+                    # and the network cannot reach public Sigstore services.
+                    rekor:
+                      ignoreTlog: true
+                    ctlog:
+                      ignoreSCT: true
+
+    - name: verify-provenance
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+      # keycloak-theme is published by a separate workflow: it is signed but has
+      # no provenance attestation (checked in Harbor on 2026-12-14). Remove this
+      # exclusion once that workflow attaches a provenance.
+      exclude:
+        any:
+          - resources:
+              namespaces:
+                - keycloak
+      verifyImages:
+        - type: Cosign
+          imageReferences:
+            - "10.4.111.200:18443/lantern/*"
+          mutateDigest: false
+          verifyDigest: false
+          required: true
+          attestations:
+            # Predicate type produced by the shared workflow (cosign type slsaprovenance).
+            - type: https://slsa.dev/provenance/v0.2
+              attestors:
+                - count: 1
+                  entries:
+                    - keys:
+                        publicKeys: |-
+                          -----BEGIN PUBLIC KEY-----
+                          MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEuzJkzYykYXv2YxnlsN1cMQeT2P3+
+                          I8YGkReMBpnrseyZKWJLQ+GEd0hcGiWbt99YmClZd55L7kXBDnvyoAjdkQ==
+                          -----END PUBLIC KEY-----
+                        rekor:
+                          ignoreTlog: true
+                        ctlog:
+                          ignoreSCT: true
+
+    - name: allowed-registry
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+              namespaces:
+                - combat
+                - dungeon
+                - frontend-game
+                - frontend-public
+                - leaderboard
+                - player
+                - rewards
+                - admission-test
+      validate:
+        message: >-
+          Image refused by the Lantern image admission policy: application pods
+          must use images from 10.4.111.200:18443/lantern/ (exceptions: the
+          listed database images). See _docs/technical/image-admission-runbook.md.
+        pattern:
+          spec:
+            =(initContainers):
+              - image: "10.4.111.200:18443/lantern/* | postgres:17-alpine | mongo:7.0"
+            containers:
+              - image: "10.4.111.200:18443/lantern/* | postgres:17-alpine | mongo:7.0"

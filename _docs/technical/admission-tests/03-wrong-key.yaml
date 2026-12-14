@@ -1,0 +1,33 @@
+# Case 3: image signed with another key. Expected: rejected.
+# Image lantern/admission-test:wrong-key, signed with a throwaway key (not the
+# pipeline key), pushed on 2026-12-14.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: t3-wrong-key
+  namespace: admission-test
+spec:
+  automountServiceAccountToken: false
+  imagePullSecrets:
+    - name: harbor-pull
+  securityContext:
+    runAsNonRoot: true
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: app
+      image: 10.4.111.200:18443/lantern/admission-test@sha256:b7f3d86d6e84fc17718c48bcde1450807faa2d56704205c697b4bd5df7b9e29f
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: [ALL]
+      resources:
+        requests:
+          cpu: 10m
+          memory: 16Mi
+          ephemeral-storage: 16Mi
+        limits:
+          cpu: 100m
+          memory: 64Mi
+          ephemeral-storage: 64Mi

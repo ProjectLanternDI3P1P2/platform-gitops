@@ -44,12 +44,10 @@ aucune ressource de niveau cluster. Les namespaces sont créés uniquement par
 
 ## Actions menées
 
-1. **RabbitMQ déplacé dans la plateforme** (commit `dd389ff`). Il s'agit d'un broker partagé
-   par cinq microservices, pas d'une application. Il est maintenant dans `platform/rabbitmq`,
-   déclaré dans `platform/argocd/applications/rabbitmq.yaml` et rattaché au projet
-   `lantern-platform-k3s`. Comme le reste de la plateforme, il se synchronise à la main.
-   Ce changement ne corrigeait pas l'erreur à lui seul, car le projet du cluster n'était pas
-   non plus à jour.
+1. **RabbitMQ déplacé dans la plateforme** (commit `dd389ff`). Le broker partagé est passé
+   dans `platform/rabbitmq`, rattaché au projet `lantern-platform-k3s`, avec synchronisation
+   manuelle à l'époque. Le projet du cluster devait aussi être mis à jour. L'application RabbitMQ
+   est aujourd'hui [synchronisée par le bootstrap](../../bootstrap/argocd/k3s/rabbitmq.yaml).
 2. **Destinations ajoutées à la main dans le projet `lantern-apps`** (interface Argo CD), pour
    débloquer `mongodb`. Mesure provisoire, conforme à Git, remplacée par l'étape 3.
 3. **Création de l'application `lantern-argocd-bootstrap` depuis l'interface Argo CD**

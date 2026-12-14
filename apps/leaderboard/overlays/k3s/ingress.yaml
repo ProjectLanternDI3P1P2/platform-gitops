@@ -6,7 +6,7 @@ metadata:
   name: api-gateway-leaderboard
   annotations:
     traefik.ingress.kubernetes.io/router.entrypoints: web
-    traefik.ingress.kubernetes.io/router.middlewares: leaderboard-authenticated@kubernetescrd
+    traefik.ingress.kubernetes.io/router.middlewares: leaderboard-leaderboard-authenticated@kubernetescrd
 spec:
   ingressClassName: traefik
   rules:

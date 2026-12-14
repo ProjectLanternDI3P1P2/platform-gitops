@@ -8,9 +8,9 @@
 - `mongodb` (réservé à Leaderboard) est une application du projet `lantern-apps`, générée par
   l'ApplicationSet à partir de `apps/mongodb/overlays/k3s`.
 - `rabbitmq` (commun à tous les microservices) est un composant de plateforme : application
-  `rabbitmq` du projet `lantern-platform-k3s`, déclarée dans
-  `platform/argocd/applications/rabbitmq.yaml` et rendue depuis `platform/rabbitmq`.
-  Comme le reste de la plateforme, elle se synchronise à la main.
+  `rabbitmq` du projet `lantern-platform-k3s`. Le bootstrap Argo CD existant applique
+  [son manifeste](../../bootstrap/argocd/k3s/rabbitmq.yaml). L'application synchronise
+  `platform/rabbitmq` sur `main` et exécute le Job de provisioning après le déploiement.
 
 ## Choix
 
@@ -32,13 +32,15 @@
   Leaderboard ne l'exécute jamais (seuls les tests l'appellent). Une évolution du schéma
   côté `leaderboard-backend` doit être reportée dans `bootstrap-job.yaml`.
   `leaderboard-migrator` reste disponible pour les migrations futures.
-- **Topologie RabbitMQ.** Les applications déclarent elles-mêmes leurs exchanges et leurs
-  files. Le Job `rabbitmq-provisioning` ajoute seulement les liaisons
-  `<service>.events → progression.events`, reprises de `RabbitMq:Subscriptions` dans
-  `leaderboard-backend`. Chaque producteur ne peut écrire que dans son propre exchange ;
-  seul `leaderboard` peut lire. `leaderboard` a aussi `write` sur `amq.default` : sa file
-  `leaderboard.raw-events` rejette vers `leaderboard.raw-events.dead` par l'exchange par défaut,
-  et RabbitMQ refuse sinon de la déclarer.
+- **Topologie RabbitMQ.** Le Job `rabbitmq-provisioning` importe
+  [les définitions Leaderboard](../../platform/rabbitmq/leaderboard-definitions.json), également
+  utilisées par Docker Compose. Les cinq exchanges producteurs sont liés directement à la file
+  quorum `leaderboard.raw-events` avec `#`. Le broker rejette les messages vers la file quorum
+  `leaderboard.raw-events.dead` via l'exchange par défaut. Avec
+  `RawEventConsumer__TopologyProvisioned=true`, Leaderboard consomme la file provisionnée avec un
+  compte limité à la lecture sur `leaderboard.raw-events`. Chaque producteur configure et alimente
+  son exchange. Le Job installe les liaisons directes avant de retirer les anciennes liaisons
+  qu'il gérait vers `progression.events`, en conservant les files et leurs messages.
 - **Futurs consommateurs.** La configuration de `player-backend` prévoit déjà une file
   (`player.events.v1`, abonnement à `dungeon.events`, rejet vers `lantern.dead-letter`), mais
   aucun code ne la consomme encore. Le jour où un producteur consomme, ajouter ses droits de
@@ -63,10 +65,10 @@ Changer un mot de passe applicatif : modifier la clé dans `mongodb-users` ou `r
 appliquent les nouveaux mots de passe. Les comptes `root` et `admin` ne sont créés qu'au
 premier démarrage : les changer ensuite se fait à la main dans le serveur.
 
-## Mise en service (ordre)
+## Mise en service initiale
 
-1. La classe de stockage `longhorn-stateful` est créée par la synchronisation manuelle de
-   `cluster-foundation` (étape 5) : la faire avant de synchroniser `mongodb` et `rabbitmq`.
+1. Synchroniser `cluster-foundation` pour créer les namespaces et la classe de stockage
+   `longhorn-stateful` lors de l'installation du cluster.
 2. Créer les Secrets :
 
    ```powershell
@@ -75,27 +77,22 @@ premier démarrage : les changer ensuite se fait à la main dans le serveur.
 
    Fonctionne avec Windows PowerShell 5.1 (`powershell`) comme avec PowerShell 7 (`pwsh`).
 
-3. Fusionner la pull request. La CI valide le rendu Kustomize. Ne pas inverser avec
-   l'étape 2 : l'overlay de Leaderboard lit `leaderboard-mongodb` et `rabbitmq-credentials`,
-   et son pod ne démarre plus si ces Secrets manquent.
-4. `lantern-argocd-bootstrap` applique automatiquement les projets `lantern-apps` et
-   `lantern-platform-k3s` (nouvelles destinations) ; l'ApplicationSet crée l'application
-   `mongodb` et le parent `platform` déclare l'application `rabbitmq`.
-5. Synchroniser à la main `cluster-foundation` pour créer les deux namespaces et poser leurs
-   labels Pod Security (synchronisation manuelle par conception). `rabbitmq` ne crée pas son
-   namespace (`CreateNamespace=false`).
-6. Synchroniser à la main `platform`, puis l'application `rabbitmq`.
-7. Vérifier que les Jobs `mongodb-bootstrap` et `rabbitmq-provisioning` sont `Complete`.
+3. Le bootstrap Argo CD déclare `rabbitmq` et l'ApplicationSet déclare `mongodb`. Vérifier
+   que les Jobs `mongodb-bootstrap` et `rabbitmq-provisioning` sont `Complete`.
+
+Sur un cluster déjà initialisé, les changements Git de topologie sont appliqués par
+la synchronisation automatique de `rabbitmq`. La consommation avec le compte en lecture seule
+requiert une image Leaderboard prenant en charge `RawEventConsumer__TopologyProvisioned`.
 
 ## Raccordement des producteurs
 
-Préparé sur la branche `feat/rabbitmq-producers` (une PR séparée, car chaque overlay a son
-CODEOWNER), avec `RabbitMq__Enabled` à `"false"` : l'équipe propriétaire n'a plus qu'à passer
-la valeur à `"true"`.
+L'overlay K3s de Player active RabbitMQ avec le Secret `rabbitmq-credentials` du namespace
+`player`. Les autres producteurs peuvent suivre le modèle de la branche
+`feat/rabbitmq-producers` dans leurs overlays respectifs.
 
 ```yaml
 - name: RabbitMq__Enabled
-  value: "false"
+  value: "true"
 - name: RabbitMq__HostName
   value: rabbitmq.rabbitmq.svc.cluster.local
 - name: RabbitMq__UserName
@@ -105,6 +102,25 @@ la valeur à `"true"`.
 ```
 
 `RabbitMq__ExchangeName` doit rester `<service>.events`, la valeur par défaut des dépôts.
+
+### Collecte d'une participation Player (AB#1044)
+
+Utiliser un environnement de recette isolé. Vérifier la présence des Secrets RabbitMQ et MongoDB,
+la réussite des Jobs `rabbitmq-provisioning` et `mongodb-bootstrap`, puis promouvoir les images
+Player et Leaderboard qui incluent respectivement `ParticipantJoined` et
+`RawEventConsumer__TopologyProvisioned` avec leurs tags et digests publiés.
+
+1. Vérifier que `player.events` route `player.game-session-participant-joined.v1` vers
+   `leaderboard.raw-events` et qu'un consommateur écoute cette file.
+2. Créer un lobby solo en tant que joueur authentifié. Relever le `sessionId` retourné, puis le
+   `messageId` publié par Player. Capturer le corps AMQP dans une file d'observation temporaire liée
+   à cette clé sur `player.events`.
+3. Chercher le même `messageId` dans `progression_lake.raw_events`. Vérifier `transactionId`,
+   `producer = Player`, `receivedAt` et `parseStatus = Valid`. Comparer les octets capturés au
+   champ binaire `payload` et vérifier que l'enveloppe contient le `sessionId` de l'action.
+4. Répéter avec un arrêt contrôlé du collecteur avant l'écriture MongoDB. Vérifier que la livraison
+   est en cours sans ACK et qu'aucun reçu ne porte encore ce `messageId`. Relancer le collecteur et
+   retrouver le reçu avec le même `messageId`, les mêmes octets et `redelivered = true`.
 
 ## Validation
 

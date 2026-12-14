@@ -7,3 +7,8 @@ resources:
   - rabbitmq.yaml
   - provisioning-job.yaml
   - network-policy.yaml
+
+configMapGenerator:
+  - name: leaderboard-rabbitmq-definitions
+    files:
+      - leaderboard-definitions.json
