@@ -13,6 +13,13 @@ spec:
     server: https://kubernetes.default.svc
     namespace: rabbitmq
   syncPolicy:
-    # Manual synchronization, like the other platform components.
-    # The namespace is owned by cluster-foundation (Pod Security labels).
+    automated:
+      prune: false
+      selfHeal: true
+    retry:
+      limit: 5
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 5m
     syncOptions: [CreateNamespace=false]

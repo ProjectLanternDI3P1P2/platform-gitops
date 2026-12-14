@@ -44,9 +44,7 @@ spec:
                 secretKeyRef:
                   name: rabbitmq-credentials
                   key: password
-            - name: RabbitMq__ExchangeName
-              value: progression.events
-            # Ignoré tant que l'image déployée n'inclut pas le consommateur
-            # (branche feature/raw-event-store de leaderboard-backend).
             - name: RawEventConsumer__Enabled
+              value: "true"
+            - name: RawEventConsumer__TopologyProvisioned
               value: "true"
