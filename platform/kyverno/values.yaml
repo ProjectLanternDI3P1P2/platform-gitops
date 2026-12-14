@@ -1,0 +1,35 @@
+# Kyverno - US-07 / US-15
+# Kubernetes image admission and supply chain security.
+# Helm chart: 3.10.0
+# Kyverno version: v1.20.0
+
+global:
+  nodeSelector:
+    kubernetes.io/os: linux
+    node-role.kubernetes.io/worker: worker
+
+  # Harbor custom CA must be configured before
+  # enabling image signature verification.
+  # caCertificates:
+  #   data: |
+  #     -----BEGIN CERTIFICATE-----
+  #     HARBOR_CA_CERTIFICATE
+  #     -----END CERTIFICATE-----
+
+# High availability for admission webhooks.
+admissionController:
+  replicas: 3
+
+backgroundController:
+  replicas: 2
+
+reportsController:
+  replicas: 2
+
+cleanupController:
+  replicas: 2
+
+# Kyverno is not currently installed on the cluster.
+# CRDs must therefore be installed with the chart.
+crds:
+  install: true
