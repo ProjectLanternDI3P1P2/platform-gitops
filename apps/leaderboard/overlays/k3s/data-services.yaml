@@ -1,5 +1,5 @@
 # Raccordement de Leaderboard à MongoDB (magasin d'événements bruts, ADR-0037) et à RabbitMQ
-# (seul consommateur). Noms de clés repris de leaderboard-backend :
+# (collecte des événements et publication des gains d’XP). Noms de clés repris de leaderboard-backend :
 #   ConnectionStrings:Mongo, Mongo:*, RabbitMq:*, RawEventConsumer:*
 #
 # Secrets du namespace "leaderboard", créés à la main (JAMAIS dans Git) par
@@ -27,6 +27,8 @@ spec:
             - name: Mongo__CollectionName
               value: raw_events
             - name: RabbitMq__Enabled
+              value: "true"
+            - name: RabbitMq__PublishXpAwards
               value: "true"
             - name: RabbitMq__HostName
               value: rabbitmq.rabbitmq.svc.cluster.local

@@ -1,5 +1,5 @@
 # Importe la topologie Leaderboard partagée avec Compose via l'API de management.
-# Les producteurs déclarent et alimentent leur exchange. Leaderboard lit sa file.
+# Les producteurs déclarent et alimentent leur exchange. Leaderboard lit sa file et publie sur progression.events.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -38,7 +38,7 @@ data:
     # Player déclare aussi sa file des fins de run, liée à dungeon.events (ADR-GLOB-011).
     user player '^player[.](events|dungeon-run-ended)$' '^player[.](events|dungeon-run-ended)$' \
       '^(dungeon[.]events|player[.]dungeon-run-ended)$'
-    user leaderboard '^$' '^$' '^leaderboard[.]raw-events$'
+    user leaderboard '^$' '^progression[.]events$' '^leaderboard[.]raw-events$'
 
     # Les liaisons directes sont en place. Supprimer uniquement les anciennes liaisons
     # sans arguments créées par ce Job vers l'exchange relais. Les files restent en place.
