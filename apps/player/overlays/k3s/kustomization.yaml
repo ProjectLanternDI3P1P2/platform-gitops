@@ -19,6 +19,8 @@ patches:
   - path: shared-database.yaml
 
   - path: rabbitmq.yaml
+  - path: signalr-affinity.yaml
+  - path: signalr-redis.yaml
 
   - path: grpc.yaml
 

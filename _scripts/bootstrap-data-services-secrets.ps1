@@ -119,8 +119,14 @@ $redisAuth = Initialize-Secret 'redis' 'redis-auth' @{
 if (-not $redisAuth['password'] -or -not $redisAuth['users.acl']) {
     throw "redis/redis-auth must contain 'password' and 'users.acl': complete it by hand, then run this script again."
 }
-Initialize-Secret 'dungeon' 'redis-connection' @{
-    'connection-string' = "redis.redis.svc.cluster.local:6379,password=$($redisAuth['password']),abortConnect=false"
-} | Out-Null
+$redisConnectionString = "redis.redis.svc.cluster.local:6379,password=$($redisAuth['password']),abortConnect=false"
+foreach ($service in @('dungeon', 'player', 'combat')) {
+    $redisConnection = Initialize-Secret $service 'redis-connection' @{
+        'connection-string' = $redisConnectionString
+    }
+    if ($redisConnection['connection-string'] -cne $redisConnectionString) {
+        throw "$service/redis-connection does not match redis/redis-auth. Reconcile the Redis secrets before continuing."
+    }
+}
 
 Write-Host 'MongoDB, RabbitMQ and Redis secrets are ready.'

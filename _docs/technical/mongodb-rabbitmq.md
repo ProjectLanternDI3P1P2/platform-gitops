@@ -12,8 +12,13 @@
   `rabbitmq` du projet `lantern-platform-k3s`. Le bootstrap Argo CD existant applique
   [son manifeste](../../bootstrap/argocd/k3s/rabbitmq.yaml). L'application synchronise
   `platform/rabbitmq` sur `main` et exécute le Job de provisioning après le déploiement.
-- `redis` fournit le backplane SignalR de Dungeon. Le bootstrap Argo CD synchronise
-  `platform/redis` sans pruning ; les messages Pub/Sub sont transitoires et ne sont pas persistés.
+- `redis` fournit le backplane SignalR de Dungeon, Player et Combat. Chaque service
+  utilise un préfixe de canaux distinct. Le bootstrap Argo CD synchronise `platform/redis`
+  sans pruning. Les messages Pub/Sub sont transitoires et peuvent être perdus si l'unique
+  instance Redis est indisponible.
+- Traefik utilise un cookie d'affinité par service pour envoyer `/negotiate` et
+  l'ouverture du WebSocket au même pod. Le frontend de production utilise le gateway
+  sur la même origine.
 
 ## Choix
 
@@ -61,7 +66,7 @@ Créés par `_scripts/bootstrap-data-services-secrets.ps1`, qui ne remplace jama
 | `rabbitmq` | `rabbitmq-admin` | `username`, `password` |
 | `rabbitmq` | `rabbitmq-users` | `leaderboard`, `player`, `dungeon`, `combat`, `rewards` |
 | `redis` | `redis-auth` | `password`, `users.acl` |
-| `dungeon` | `redis-connection` | `connection-string` |
+| `dungeon`, `player`, `combat` | `redis-connection` | `connection-string` |
 | `leaderboard` | `leaderboard-mongodb` | `connection-string`, `migration-connection-string` |
 | `leaderboard`, `player`, `dungeon`, `combat`, `rewards` | `rabbitmq-credentials` | `username`, `password` |
 
@@ -70,13 +75,14 @@ Changer un mot de passe applicatif : modifier la clé dans `mongodb-users` ou `r
 appliquent les nouveaux mots de passe. Les comptes `root` et `admin` ne sont créés qu'au
 premier démarrage : les changer ensuite se fait à la main dans le serveur.
 
-Changer le mot de passe Redis : supprimer ensemble `redis/redis-auth` et
-`dungeon/redis-connection`, relancer le script, puis redémarrer Redis et Dungeon. Les deux
-Secrets doivent toujours porter le même mot de passe.
+Pour changer le mot de passe Redis, planifier une interruption du temps réel.
+Supprimer ensemble `redis/redis-auth` et les trois Secrets `redis-connection`
+des namespaces `dungeon`, `player` et `combat`. Relancer le script, puis redémarrer
+Redis et les trois Deployments API pour recharger leurs identifiants.
 
 ## Mise en service initiale
 
-Avant de promouvoir l'image Dungeon qui exige Redis :
+Avant de synchroniser les overlays Dungeon, Player et Combat et de promouvoir leurs images avec Redis :
 
 1. Après fusion des manifests GitOps, synchroniser `cluster-foundation` pour créer le namespace
    `redis` et la classe de stockage `longhorn-stateful` lors de l'installation du cluster.
@@ -90,8 +96,10 @@ Avant de promouvoir l'image Dungeon qui exige Redis :
 
 3. Vérifier que l'application Argo CD `redis` est `Healthy` ; la synchroniser si ses retries
    initiaux ont expiré avant la création du namespace et du Secret.
-4. Vérifier que les Jobs `mongodb-bootstrap` et `rabbitmq-provisioning` sont `Complete`, puis
-   synchroniser Dungeon seulement après la disponibilité de Redis et des deux Secrets.
+4. Vérifier que les Jobs `mongodb-bootstrap` et `rabbitmq-provisioning` sont `Complete`.
+   Une fois Redis `Healthy` et les trois Secrets applicatifs présents, synchroniser
+   Dungeon, Player et Combat. Attendre la fin de chaque rollout avant de vérifier la
+   réception d'événements SignalR entre deux clients connectés à des pods différents.
 
 Sur un cluster déjà initialisé, les changements Git de topologie sont appliqués par
 la synchronisation automatique de `rabbitmq`. La consommation avec le compte en lecture seule

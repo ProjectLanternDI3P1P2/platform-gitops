@@ -78,17 +78,17 @@ spec:
               memory: 256Mi
           startupProbe:
             exec:
-              command: ["redis-cli", "ping"]
+              command: ["/bin/sh", "-ec", 'test "$(redis-cli ping)" = PONG']
             periodSeconds: 2
             failureThreshold: 30
           readinessProbe:
             exec:
-              command: ["redis-cli", "ping"]
+              command: ["/bin/sh", "-ec", 'test "$(redis-cli ping)" = PONG']
             periodSeconds: 10
             failureThreshold: 3
           livenessProbe:
             exec:
-              command: ["redis-cli", "ping"]
+              command: ["/bin/sh", "-ec", 'test "$(redis-cli ping)" = PONG']
             periodSeconds: 30
             failureThreshold: 3
           volumeMounts:

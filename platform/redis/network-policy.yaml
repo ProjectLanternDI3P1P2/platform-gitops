@@ -13,6 +13,21 @@ spec:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: dungeon
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: api
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: player
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: player-api
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: combat
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: api
       ports:
         - port: 6379
           protocol: TCP
