@@ -21,8 +21,8 @@ patches:
 images:
   - name: 10.4.111.200:18443/lantern/backend
     newName: 10.4.111.200:18443/lantern/dungeon-backend
-    newTag: v2.8.0
-    digest: sha256:0a51f125b3c1fd149b13194e6fa754dabe0c5697c503b2d387e328fe5566b357
+    newTag: v2.8.1
+    digest: sha256:b502b58209dcba3256f71fb763b8e5edf9196c7f44d0065bf9fb58c14e7f43bc
 
 # Run after this overlay's patches so the migration targets the same schema.
 replacements:
