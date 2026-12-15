@@ -1,9 +1,10 @@
-# MongoDB et RabbitMQ
+# MongoDB, RabbitMQ et Redis
 
 | Service | Namespace | Adresse interne | Stockage |
 | --- | --- | --- | --- |
 | MongoDB 7.0, replica set `rs0` à un membre | `mongodb` | `mongodb.mongodb.svc.cluster.local:27017` | 10 Gi, `longhorn-stateful` |
 | RabbitMQ 4.1 | `rabbitmq` | `rabbitmq.rabbitmq.svc.cluster.local:5672` (AMQP) | 5 Gi, `longhorn-stateful` |
+| Redis 8.2 | `redis` | `redis.redis.svc.cluster.local:6379` | Éphémère (`emptyDir`) |
 
 - `mongodb` (réservé à Leaderboard) est une application du projet `lantern-apps`, générée par
   l'ApplicationSet à partir de `apps/mongodb/overlays/k3s`.
@@ -11,6 +12,13 @@
   `rabbitmq` du projet `lantern-platform-k3s`. Le bootstrap Argo CD existant applique
   [son manifeste](../../bootstrap/argocd/k3s/rabbitmq.yaml). L'application synchronise
   `platform/rabbitmq` sur `main` et exécute le Job de provisioning après le déploiement.
+- `redis` fournit le backplane SignalR de Dungeon, Player et Combat. Chaque service
+  utilise un préfixe de canaux distinct. Le bootstrap Argo CD synchronise `platform/redis`
+  sans pruning. Les messages Pub/Sub sont transitoires et peuvent être perdus si l'unique
+  instance Redis est indisponible.
+- Traefik utilise un cookie d'affinité par service pour envoyer `/negotiate` et
+  l'ouverture du WebSocket au même pod. Le frontend de production utilise le gateway
+  sur la même origine.
 
 ## Choix
 
@@ -57,6 +65,8 @@ Créés par `_scripts/bootstrap-data-services-secrets.ps1`, qui ne remplace jama
 | `mongodb` | `mongodb-users` | `leaderboard`, `leaderboard-migrator` |
 | `rabbitmq` | `rabbitmq-admin` | `username`, `password` |
 | `rabbitmq` | `rabbitmq-users` | `leaderboard`, `player`, `dungeon`, `combat`, `rewards` |
+| `redis` | `redis-auth` | `password`, `users.acl` |
+| `dungeon`, `player`, `combat` | `redis-connection` | `connection-string` |
 | `leaderboard` | `leaderboard-mongodb` | `connection-string`, `migration-connection-string` |
 | `leaderboard`, `player`, `dungeon`, `combat`, `rewards` | `rabbitmq-credentials` | `username`, `password` |
 
@@ -65,10 +75,17 @@ Changer un mot de passe applicatif : modifier la clé dans `mongodb-users` ou `r
 appliquent les nouveaux mots de passe. Les comptes `root` et `admin` ne sont créés qu'au
 premier démarrage : les changer ensuite se fait à la main dans le serveur.
 
+Pour changer le mot de passe Redis, planifier une interruption du temps réel.
+Supprimer ensemble `redis/redis-auth` et les trois Secrets `redis-connection`
+des namespaces `dungeon`, `player` et `combat`. Relancer le script, puis redémarrer
+Redis et les trois Deployments API pour recharger leurs identifiants.
+
 ## Mise en service initiale
 
-1. Synchroniser `cluster-foundation` pour créer les namespaces et la classe de stockage
-   `longhorn-stateful` lors de l'installation du cluster.
+Avant de synchroniser les overlays Dungeon, Player et Combat et de promouvoir leurs images avec Redis :
+
+1. Après fusion des manifests GitOps, synchroniser `cluster-foundation` pour créer le namespace
+   `redis` et la classe de stockage `longhorn-stateful` lors de l'installation du cluster.
 2. Créer les Secrets :
 
    ```powershell
@@ -77,8 +94,12 @@ premier démarrage : les changer ensuite se fait à la main dans le serveur.
 
    Fonctionne avec Windows PowerShell 5.1 (`powershell`) comme avec PowerShell 7 (`pwsh`).
 
-3. Le bootstrap Argo CD déclare `rabbitmq` et l'ApplicationSet déclare `mongodb`. Vérifier
-   que les Jobs `mongodb-bootstrap` et `rabbitmq-provisioning` sont `Complete`.
+3. Vérifier que l'application Argo CD `redis` est `Healthy` ; la synchroniser si ses retries
+   initiaux ont expiré avant la création du namespace et du Secret.
+4. Vérifier que les Jobs `mongodb-bootstrap` et `rabbitmq-provisioning` sont `Complete`.
+   Une fois Redis `Healthy` et les trois Secrets applicatifs présents, synchroniser
+   Dungeon, Player et Combat. Attendre la fin de chaque rollout avant de vérifier la
+   réception d'événements SignalR entre deux clients connectés à des pods différents.
 
 Sur un cluster déjà initialisé, les changements Git de topologie sont appliqués par
 la synchronisation automatique de `rabbitmq`. La consommation avec le compte en lecture seule

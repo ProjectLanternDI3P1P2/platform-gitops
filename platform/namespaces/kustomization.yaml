@@ -14,5 +14,6 @@ resources:
   - database.yaml
   - mongodb.yaml
   - rabbitmq.yaml
+  - redis.yaml
   - cert-manager.yaml
   - kyverno.yaml

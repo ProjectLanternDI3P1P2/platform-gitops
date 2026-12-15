@@ -15,3 +15,8 @@ spec:
             # A finished fight is reported to Dungeon, which resolves the encounter.
             - name: Grpc__Dungeon__Address
               value: http://dungeon-api.dungeon.svc.cluster.local:8081
+            - name: ConnectionStrings__Redis
+              valueFrom:
+                secretKeyRef:
+                  name: redis-connection
+                  key: connection-string

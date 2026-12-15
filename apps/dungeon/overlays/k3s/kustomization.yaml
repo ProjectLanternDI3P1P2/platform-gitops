@@ -16,6 +16,7 @@ resources:
 patches:
   - path: settings.yaml
   - path: rabbitmq.yaml
+  - path: signalr-affinity.yaml
 
 images:
   - name: 10.4.111.200:18443/lantern/backend

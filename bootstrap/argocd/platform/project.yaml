@@ -38,6 +38,8 @@ spec:
       server: https://kubernetes.default.svc
     - namespace: rabbitmq
       server: https://kubernetes.default.svc
+    - namespace: redis
+      server: https://kubernetes.default.svc
     - namespace: cert-manager
       server: https://kubernetes.default.svc
     # Le plugin Barman Cloud doit être dans le namespace de l'opérateur CloudNativePG.
