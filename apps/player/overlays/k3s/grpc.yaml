@@ -1,0 +1,13 @@
+# gRPC : Player crée le run du lobby dans Dungeon (Start game), avec les héros de la session.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: player-api
+spec:
+  template:
+    spec:
+      containers:
+        - name: player-api
+          env:
+            - name: Grpc__Dungeon__Address
+              value: http://dungeon-api.dungeon.svc.cluster.local:8081

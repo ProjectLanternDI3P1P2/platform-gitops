@@ -16,3 +16,4 @@ resources:
   - rabbitmq.yaml
   - redis.yaml
   - cert-manager.yaml
+  - kyverno.yaml

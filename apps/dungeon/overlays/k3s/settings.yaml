@@ -14,6 +14,11 @@ spec:
               value: http://player-api.player.svc.cluster.local:8081
             - name: Grpc__Rewards__Address
               value: http://rewards-api.rewards.svc.cluster.local:8081
+            # A contact with a mob opens a real fight in Combat (Stub: the contact kills it).
+            - name: Dungeon__Encounter__Mode
+              value: Combat
+            - name: Grpc__Combat__Address
+              value: http://combat-api.combat.svc.cluster.local:8081
             - name: Cors__AllowedOrigins__0
               value: http://front.lantern.diiage
             - name: Cors__AllowedOrigins__1

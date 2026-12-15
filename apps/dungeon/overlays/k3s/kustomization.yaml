@@ -15,12 +15,13 @@ resources:
 
 patches:
   - path: settings.yaml
+  - path: rabbitmq.yaml
 
 images:
   - name: 10.4.111.200:18443/lantern/backend
     newName: 10.4.111.200:18443/lantern/dungeon-backend
-    newTag: v2.5.0
-    digest: sha256:433662fafd923ce63a1096135b04bae6d9ab5d9b6779a5a41ea6d71787a6e09b
+    newTag: v2.7.0
+    digest: sha256:f61ce83d65fc0a69bfef865fc5ffd4279d1174ddfc70992f67529547881ee652
 
 # Run after this overlay's patches so the migration targets the same schema.
 replacements:
