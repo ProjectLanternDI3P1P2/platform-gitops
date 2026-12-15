@@ -1,5 +1,5 @@
 # Importe la topologie Leaderboard partagée avec Compose via l'API de management.
-# Les producteurs déclarent et alimentent leur exchange. Leaderboard lit sa file.
+# Les producteurs déclarent et alimentent leur exchange. Leaderboard lit sa file et publie sur progression.events.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -31,14 +31,14 @@ data:
       echo "Compte $name : configure=$configure write=$write read=$read"
     }
 
-    for producer in dungeon combat rewards; do
-      own="^$producer[.]events\$"
-      user "$producer" "$own" "$own" '^$'
-    done
-    # Player déclare aussi sa file des fins de run, liée à dungeon.events (ADR-GLOB-011).
+    user combat '^combat[.]events$' '^combat[.]events$' '^$'
+    user dungeon '^dungeon[.](events|progression)$' '^dungeon[.](events|progression)$' '^$'
+    user rewards '^rewards[.]events$' '^rewards[.](events|progression)$' '^reward[.]combat-resolved$'
+    # Les trois nouvelles files et leurs liaisons sont déclarées par le Job.
+    # Player déclare lui-même sa file des fins de run, liée à dungeon.events.
     user player '^player[.](events|dungeon-run-ended)$' '^player[.](events|dungeon-run-ended)$' \
-      '^(dungeon[.]events|player[.]dungeon-run-ended)$'
-    user leaderboard '^$' '^$' '^leaderboard[.]raw-events$'
+      '^(dungeon[.]events|player[.](dungeon-run-ended|level-up))$'
+    user leaderboard '^$' '^progression[.]events$' '^leaderboard[.](raw-events|combat-xp)$'
 
     # Les liaisons directes sont en place. Supprimer uniquement les anciennes liaisons
     # sans arguments créées par ce Job vers l'exchange relais. Les files restent en place.
