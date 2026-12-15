@@ -1,0 +1,35 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kyverno
+  namespace: argocd
+  labels:
+    app.kubernetes.io/part-of: lantern-platform
+  annotations:
+    argocd.argoproj.io/compare-options: ServerSideDiff=true
+
+spec:
+  project: lantern-platform-k3s
+
+  destination:
+    namespace: kyverno
+    server: https://kubernetes.default.svc
+
+  sources:
+    - chart: kyverno
+      repoURL: https://kyverno.github.io/kyverno/
+      targetRevision: "3.10.0"
+      helm:
+        releaseName: kyverno
+        valueFiles:
+          - $values/platform/kyverno/values.yaml
+
+    - ref: values
+      repoURL: https://github.com/ProjectLanternDI3P1P2/platform-gitops.git
+      targetRevision: main
+
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=false
+      - ServerSideApply=true
+      - FailOnSharedResource=true
