@@ -11,7 +11,7 @@ global:
   # caCertificates:
   #   data: |
   #     -----BEGIN CERTIFICATE-----
-  #     HARBOR_CA_CERTIFICATE
+  #     ...
   #     -----END CERTIFICATE-----
 
 admissionController:
@@ -20,8 +20,12 @@ admissionController:
 backgroundController:
   replicas: 1
 
-reportsController:
-  replicas: 2
+  podDisruptionBudget:
+    enabled: true
+    minAvailable: 2
+
+backgroundController:
+  replicas: 1
 
 cleanupController:
   replicas: 1
