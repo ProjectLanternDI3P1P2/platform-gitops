@@ -1,4 +1,4 @@
-# Le compte Dungeon publie dans dungeon.events. Le Secret est créé par
+# Le compte Dungeon publie dans dungeon.events et dungeon.progression. Le Secret est créé par
 # _scripts/bootstrap-data-services-secrets.ps1.
 apiVersion: apps/v1
 kind: Deployment

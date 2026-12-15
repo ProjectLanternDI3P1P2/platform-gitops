@@ -46,13 +46,28 @@
   quorum `leaderboard.raw-events` avec `#`. Le broker rejette les messages vers la file quorum
   `leaderboard.raw-events.dead` via l'exchange par défaut. Avec
   `RawEventConsumer__TopologyProvisioned=true`, Leaderboard consomme la file provisionnée avec un
-  compte limité à la lecture sur `leaderboard.raw-events`. Chaque producteur configure et alimente
-  son exchange. Le Job installe les liaisons directes avant de retirer les anciennes liaisons
-  qu'il gérait vers `progression.events`, en conservant les files et leurs messages.
-- **Futurs consommateurs.** La configuration de `player-backend` prévoit déjà une file
-  (`player.events.v1`, abonnement à `dungeon.events`, rejet vers `lantern.dead-letter`), mais
-  aucun code ne la consomme encore. Le jour où un producteur consomme, ajouter ses droits de
-  lecture dans `provisioning-job.yaml`.
+  compte qui lit également les tirages de combat et écrit sur `progression.events`.
+
+## Progression en cours de partie
+
+| Exchange | Clé | File | Consommateur |
+| --- | --- | --- | --- |
+| `dungeon.progression` | `dungeon.combat-resolved.v1` | `reward.combat-resolved` | Rewards |
+| `rewards.progression` | `rewards.combat-xp.v1` | `leaderboard.combat-xp` | Leaderboard |
+| `progression.events` | `progression.level-up.v1` | `player.level-up` | Player |
+
+Les deux premiers échanges transportent des messages Protobuf spécifiques.
+Les liaisons `#` de la collecte brute restent limitées aux cinq échanges d’événements.
+Les crédits et les changements de niveau rejoignent donc aussi `leaderboard.raw-events`.
+Chaque nouvelle file quorum possède une file de rejet durable suffixée `.dead`.
+Après correction d'une erreur, rejouer sur la file d'origine avec les identifiants initiaux.
+
+Synchroniser RabbitMQ et vérifier le Job de provisioning avant les nouvelles images.
+Appliquer les migrations de chaque service avant son démarrage. Déployer Player avec
+ses routes internes, Leaderboard et Rewards avant d'activer les nouveaux rapports de combat.
+Dungeon accepte les anciens appels et doit être à jour avant que Player démarre des
+runs de niveau supérieur à 1. Activer Combat avec le contrat qui fournit l'heure de fin.
+Le traitement des tirages dans Rewards est indépendant de l'activation du butin.
 
 ## Secrets (jamais dans Git)
 

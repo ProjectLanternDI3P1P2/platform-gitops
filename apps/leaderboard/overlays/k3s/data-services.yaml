@@ -28,6 +28,8 @@ spec:
               value: raw_events
             - name: RabbitMq__Enabled
               value: "true"
+            - name: RabbitMq__ConsumeCombatXp
+              value: "true"
             - name: RabbitMq__PublishXpAwards
               value: "true"
             - name: RabbitMq__HostName

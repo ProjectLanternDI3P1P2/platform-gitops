@@ -44,6 +44,24 @@
       "auto_delete": false,
       "internal": false,
       "arguments": {}
+    },
+    {
+      "name": "dungeon.progression",
+      "vhost": "/",
+      "type": "topic",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    },
+    {
+      "name": "rewards.progression",
+      "vhost": "/",
+      "type": "topic",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
     }
   ],
   "queues": [
@@ -67,6 +85,72 @@
         "x-dead-letter-strategy": "at-least-once",
         "x-dead-letter-exchange": "",
         "x-dead-letter-routing-key": "leaderboard.raw-events.dead"
+      }
+    },
+    {
+      "name": "reward.combat-resolved.dead",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum"
+      }
+    },
+    {
+      "name": "reward.combat-resolved",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum",
+        "x-overflow": "reject-publish",
+        "x-dead-letter-strategy": "at-least-once",
+        "x-dead-letter-exchange": "",
+        "x-dead-letter-routing-key": "reward.combat-resolved.dead"
+      }
+    },
+    {
+      "name": "leaderboard.combat-xp.dead",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum"
+      }
+    },
+    {
+      "name": "leaderboard.combat-xp",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum",
+        "x-overflow": "reject-publish",
+        "x-dead-letter-strategy": "at-least-once",
+        "x-dead-letter-exchange": "",
+        "x-dead-letter-routing-key": "leaderboard.combat-xp.dead"
+      }
+    },
+    {
+      "name": "player.level-up.dead",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum"
+      }
+    },
+    {
+      "name": "player.level-up",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum",
+        "x-overflow": "reject-publish",
+        "x-dead-letter-strategy": "at-least-once",
+        "x-dead-letter-exchange": "",
+        "x-dead-letter-routing-key": "player.level-up.dead"
       }
     }
   ],
@@ -109,6 +193,30 @@
       "destination": "leaderboard.raw-events",
       "destination_type": "queue",
       "routing_key": "#",
+      "arguments": {}
+    },
+    {
+      "source": "dungeon.progression",
+      "vhost": "/",
+      "destination": "reward.combat-resolved",
+      "destination_type": "queue",
+      "routing_key": "dungeon.combat-resolved.v1",
+      "arguments": {}
+    },
+    {
+      "source": "rewards.progression",
+      "vhost": "/",
+      "destination": "leaderboard.combat-xp",
+      "destination_type": "queue",
+      "routing_key": "rewards.combat-xp.v1",
+      "arguments": {}
+    },
+    {
+      "source": "progression.events",
+      "vhost": "/",
+      "destination": "player.level-up",
+      "destination_type": "queue",
+      "routing_key": "progression.level-up.v1",
       "arguments": {}
     }
   ]
