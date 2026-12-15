@@ -2,6 +2,7 @@
 # US-07 / US-15
 # Kyverno v1.20.0 - CEL policies
 # Initial rollout: Audit mode
+# Switch to Deny only after successful validation.
 
 # ============================================================
 # POLICY 1 - Verify Cosign image signatures
@@ -77,9 +78,17 @@ spec:
           insecureIgnoreTlog: true
           insecureIgnoreSCT: true
 
+  # Include regular, init and ephemeral container images.
+  variables:
+    - name: allImages
+      expression: >-
+        images.containers +
+        images.?initContainers.orValue([]) +
+        images.?ephemeralContainers.orValue([])
+
   validations:
     - expression: >-
-        images.containers.map(img,
+        variables.allImages.map(img,
           verifyImageSignatures(img, [attestors.lanternCI])
         ).all(result, result > 0)
       message: >-
@@ -120,6 +129,8 @@ spec:
     background:
       enabled: false
 
+  # Keycloak images are signed but have no provenance yet.
+  # Remove this exception once provenance is available.
   matchConstraints:
     namespaceSelector:
       matchExpressions:
@@ -174,9 +185,17 @@ spec:
       intoto:
         type: https://slsa.dev/provenance/v0.2
 
+  # Include regular, init and ephemeral container images.
+  variables:
+    - name: allImages
+      expression: >-
+        images.containers +
+        images.?initContainers.orValue([]) +
+        images.?ephemeralContainers.orValue([])
+
   validations:
     - expression: >-
-        images.containers.map(img,
+        variables.allImages.map(img,
           verifyAttestationSignatures(
             img,
             attestations.slsaProvenance,
@@ -257,6 +276,9 @@ spec:
         object.spec.containers +
         (has(object.spec.initContainers)
           ? object.spec.initContainers
+          : []) +
+        (has(object.spec.ephemeralContainers)
+          ? object.spec.ephemeralContainers
           : [])
 
   validations:
