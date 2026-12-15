@@ -1,5 +1,4 @@
 # Kyverno - US-07 / US-15
-# Task 986 - Install and configure the policy engine
 # Helm chart: 3.10.0
 # Kyverno version: v1.20.0
 
@@ -8,7 +7,7 @@ global:
     kubernetes.io/os: linux
     node-role.kubernetes.io/worker: worker
 
-  # Harbor CA to be added before image verification.
+  # Harbor CA configuration
   # caCertificates:
   #   data: |
   #     -----BEGIN CERTIFICATE-----
@@ -18,16 +17,8 @@ global:
 admissionController:
   replicas: 3
 
-  podAntiAffinity:
-    preferredDuringSchedulingIgnoredDuringExecution: []
-    requiredDuringSchedulingIgnoredDuringExecution:
-      - labelSelector:
-          matchExpressions:
-            - key: app.kubernetes.io/component
-              operator: In
-              values:
-                - admission-controller
-        topologyKey: kubernetes.io/hostname
+backgroundController:
+  replicas: 1
 
   podDisruptionBudget:
     enabled: true
@@ -37,9 +28,6 @@ backgroundController:
   replicas: 1
 
 cleanupController:
-  replicas: 1
-
-reportsController:
   replicas: 1
 
 crds:
