@@ -8,12 +8,34 @@ global:
     kubernetes.io/os: linux
     node-role.kubernetes.io/worker: worker
 
-  # Harbor CA to be configured before image verification.
-  # caCertificates:
-  #   data: |
-  #     -----BEGIN CERTIFICATE-----
-  #     ...
-  #     -----END CERTIFICATE-----
+  # Lantern Harbor Private CA 2026
+  # Expiration: 2029-10-21
+  caCertificates:
+    data: |
+      -----BEGIN CERTIFICATE-----
+      MIID9zCCAl+gAwIBAgIIepnswbE+dyMwDQYJKoZIhvcNAQELBQAwKTEnMCUGA1UE
+      AxMeTGFudGVybiBIYXJib3IgUHJpdmF0ZSBDQSAyMDI2MB4XDTI2MTAyMTEyNDYw
+      M1oXDTI5MTAyMTEyNTEwM1owKTEnMCUGA1UEAxMeTGFudGVybiBIYXJib3IgUHJp
+      dmF0ZSBDQSAyMDI2MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAw9mj
+      seZ6MsRE3bdcx5zhFumi0H+kp4r931A5o5Acz5RNInIEpurk2zysph2PdLrddMdh
+      EP0Wg5F9IrgyeV3gwJTRjcce39YXr7yPNZ7bOcuGaBGXVBBLZon88gZlGMOHTNDy
+      D/Im9ESvDSLJLpaWsV/GN2HZJJwgPnNnh6Fdcxtl6MjlXYJpKA4Q9BBv9N+BZ5CT
+      NuUbKidyruVsb9OPmeTUabJlxLAY8R/FywXcJy6Yg+62MU6prUkUP6cQgj4bkeJ+
+      4UV2bqjaNdZwdLsrPmPVxzqmbXcgp66IZ9XpPyfB9jkot8ktNsCCmwenikkO1mZf
+      /rGOqaYoIMj42dVVnmnqPz80KNHoMXLn5Vrqg8G70IucK8xEYvm3sytldP4jsRKP
+      4UH3HXrRaKZUvGYsMMdyCRxja6cwQAzJRbwh2cfmewTg+LmQXVAhgiXLGhbdaJxs
+      SlBb1tMUmztXJqYRxwVr7QqyA0z0wDu+e4sl5GM2AgqeAEExEBbo9mFFEbD9AgMB
+      AAGjIzAhMA8GA1UdEwEB/wQFMAMBAf8wDgYDVR0PAQH/BAQDAgIEMA0GCSqGSIb3
+      DQEBCwUAA4IBgQBcXmnn+XVHs7Uef5Nh/NGLxZYP4aJPuAHPRNiT17ixKKbTmuDd
+      U7wGSGzpuZ9tDGeKqBEiLeaG0giVD2Mi8cdyef7PoLQykQ1QZ7PWltk4uzp6JHxr
+      ZxMjBS3knYIuUnyO205fGzsq7h8ru3NabJikwGAzEHWQWbj/ADfcgBBwtVDgvEGG
+      UNgBDhbZE8z2JV32O4f64qcluD7g8psYF1tFGXpw7DPKvkzp9SlkIBQcKw2Qo5d4
+      t2hoJq7rHVukY++jENYDPx1wBS5iSMH+4L9DCey5I+Dsknems27dP54qsLnIpYqu
+      9IGOSwIIpNTTo4au/ZYOm2Fc0wTw8pFt8L6QnTd3Vk64THg7pGOHWM4OPW1j3HDD
+      Bk8kiCaUvX0nJ3gH5te6BCBRA2v/G4yTU2PnwZpJ4dvgQa2yk1b6zfPL3zHvRGyd
+      Ltz2e+1EOB0gvrG888LsjdFK/2Q2lEjRSys6+eIgIacnaWyLKvkgbKLyz/zijCMP
+      basacV/alepWBLw=
+      -----END CERTIFICATE-----
 
 admissionController:
   replicas: 3
