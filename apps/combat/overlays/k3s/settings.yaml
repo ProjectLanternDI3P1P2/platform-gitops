@@ -12,6 +12,8 @@ spec:
               value: Host=postgres-rw.database.svc.cluster.local;Port=5432;Database=lantern;Username=combat;Search Path=combat;Maximum Pool Size=10
             - name: Grpc__Player__Address
               value: http://player-api.player.svc.cluster.local:8081
+            - name: Grpc__Rewards__Address
+              value: http://rewards-api.rewards.svc.cluster.local:8081
             # A finished fight is reported to Dungeon, which resolves the encounter.
             - name: Grpc__Dungeon__Address
               value: http://dungeon-api.dungeon.svc.cluster.local:8081
