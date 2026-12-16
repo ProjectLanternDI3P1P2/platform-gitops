@@ -14,9 +14,9 @@ used: it produces no report.
 | # | Manifest | Image | Expected in Deny mode |
 |---|---|---|---|
 | 1 | `admission-tests/01-signed.yaml` | `dungeon-backend` v2.9.1, signed by the CI key | Admitted |
-| 2 | `admission-tests/02-unsigned.yaml` | An unsigned artifact of the `lantern` project | Refused: no valid signature |
-| 3 | `admission-tests/03-wrong-key.yaml` | An image signed with another key | Refused: signature not matching the CI key |
-| 4 | `admission-tests/04-foreign-registry.yaml` | `docker.io/library/nginx:1.27` | Refused: registry not allowed |
+| 2 | `admission-tests/02-unsigned.yaml` | An unsigned artifact of the `lantern` project | Refused by `verify-lantern-images`: no valid signature |
+| 3 | `admission-tests/03-wrong-key.yaml` | An image signed with another key | Refused by `verify-lantern-images`: signature not matching the CI key |
+| 4 | `admission-tests/04-foreign-registry.yaml` | `docker.io/library/nginx:1.27` | Refused by `restrict-lantern-image-registries`: registry not allowed |
 
 The refusal message must state the image and the reason (acceptance criterion
 of T15.1). Copy the real message into the verification report.
@@ -62,7 +62,11 @@ The script checks the cluster access and the rights, deletes the four pods of a
 previous run, applies the four manifests, waits 60 seconds for the reports, prints
 the policy reports, the Kyverno logs and the events, then a summary. In `audit` mode
 it expects the four pods to be admitted; in `deny` mode it expects case 1 admitted and
-cases 2 to 4 refused. Exit code: 0 all as expected, 1 a mismatch, 2 the script could not
+cases 2 to 4 refused **by the expected policy and for the expected reason** (the script reads the
+refusal message: a refusal by another webhook, or a case 3 refused because Harbor could not be read instead
+of a signature mismatch, is reported as unexpected; case 2 accepts either, and the summary says which one
+happened: an unsigned image refused by Harbor with HTTP 412 proves the pod is blocked, not that the
+signature rule was evaluated). Exit code: 0 all as expected, 1 a mismatch, 2 the script could not
 test (no access, missing right). The output is saved in `~/admission-results-<mode>-<date>.txt`.
 
 The result per policy and per pod:

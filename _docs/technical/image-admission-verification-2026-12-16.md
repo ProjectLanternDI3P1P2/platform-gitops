@@ -117,6 +117,7 @@ updated in each service (only `dungeon-backend` is done), a new release signs it
 
 - **Failure policy.** The policies use `failurePolicy: Ignore`. Case 2 (unsigned image) ends in `error`, because Harbor refuses to serve it. In Deny mode an evaluation error may let the pod through. Test it (cases 2 and 3 in Deny) and use `failurePolicy: Fail` if case 2 is admitted.
 - **PolicyException.** `features.policyExceptions` is not enabled in `platform/kyverno/values.yaml`, so the exception procedure ([exceptions](image-admission-exceptions.md)) cannot be tested before it is.
+- **Keycloak image without digest (blocks Deny).** `platform/keycloak/deployment-keycloak.yaml` runs `lantern/keycloak-theme:v0.9.0` by tag only, while `verify-lantern-images` requires a digest (`verifyDigest: true`) and also applies to the `keycloak` namespace. In Deny the Keycloak pod would be refused at its next restart or rollout. Before the switch: get the digest of `v0.9.0` in Harbor (and check it is signed), pin it in the deployment (`keycloak-theme:v0.9.0@sha256:...`), and check the manifests of all workloads that use an image of the `lantern` project: all the application overlays already pin a digest, Keycloak is the only one found without.
 - **Services not yet on the signing workflow.** Services that pin an older commit of the shared workflow, and `keycloak-theme` (separate workflow in `frontend-game`, signature without provenance, promoted by tag only), will be refused by the policies once in Deny.
 
 ## 5. Criteria status
@@ -133,8 +134,9 @@ updated in each service (only `dungeon-backend` is done), a new release signs it
 
 ## 6. Next steps
 
+0. Before Deny: pin the Keycloak image by digest (section 4) and check that no other workload uses a tag without a digest.
 1. Platform owner: enable Deny on `verify-lantern-images` and `restrict-lantern-image-registries` only, after a clean Audit run with the v2.9.1 image as case 1; keep the provenance policy in Audit; check `failurePolicy`.
-2. Run `run-audit-tests.sh deny`, copy the real refusal messages into this report.
+2. Run `run-audit-tests.sh deny` (it checks the policy and the reason of each refusal), copy the real refusal messages into this report.
 3. Enable `features.policyExceptions`, run the exception test ([exceptions](image-admission-exceptions.md), section 4).
 4. Check a test rejection in Loki (`{namespace="kyverno"} |= "verify-lantern-images"`).
 5. Decide the provenance option (section 3) and update the pin of the shared workflow in the other services.

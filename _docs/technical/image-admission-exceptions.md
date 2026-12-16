@@ -30,8 +30,15 @@ Only the Security team approves. 7 days maximum.
    reason, risk accepted, duration, owner.
 2. Security approves in the work item (comment with name and date).
 3. Open a pull request that adds a `PolicyException` (template below) with the
-   work item number and an expiry date. Review follows the usual two approvals.
-4. After the merge, Argo CD applies it. Log the deployment in the work item.
+   work item number and an expiry date. The file goes in `platform/kyverno/policies/`
+   and must be listed under `resources:` in `platform/kyverno/policies/kustomization.yaml`:
+   the Argo CD application `kyverno-policies` only renders what that kustomization
+   references. Review follows the usual two approvals.
+4. After the merge, synchronise the application: the application has no automated
+   sync, so Argo CD does nothing by itself. In the Argo CD UI, open `kyverno-policies`
+   and click Sync, or run `argocd app sync kyverno-policies`. Confirm in the cluster:
+   `kubectl get policyexception -n kyverno` lists the exception. Log the
+   deployment in the work item.
 5. On the expiry date the exception is removed (section 3). Close the work item.
 
 Template (namespace `kyverno`, one exception per pod, never a wildcard on all
@@ -70,9 +77,10 @@ at the date of this document.
 
 ## 3. Expiry
 
-Kyverno has no native expiry on a `PolicyException`, and the repository is the
-source of truth (Argo CD would recreate an exception deleted by hand or by a
-cleanup policy). Expiry is therefore done through the repository:
+Kyverno has no native expiry on a `PolicyException`. The application
+`kyverno-policies` has no automated sync and no automated pruning (`syncPolicy` only
+has sync options), so nothing is applied or removed until someone synchronises it.
+Expiry is therefore done through the repository and a manual sync:
 
 1. The annotation `lantern.diiage/expires` carries the date.
 2. **Check, every Monday and on the expiry date**: list the exceptions that are
@@ -88,8 +96,15 @@ for e in json.load(sys.stdin)["items"]:
         print(e["metadata"]["name"], "expired" if exp else "no expiry date")'
 ```
 
-3. An expired exception is removed by a pull request that deletes the file, and
-   the work item is closed.
+3. An expired exception is removed by a pull request that deletes the file **and**
+   its line in `platform/kyverno/policies/kustomization.yaml`. Deleting it from the
+   repository is not enough: after the merge, synchronise with pruning enabled
+   (Argo CD UI: Sync, tick Prune; or `argocd app sync kyverno-policies --prune`),
+   because the application does not prune on its own.
+4. Confirm the removal in the cluster, not in the repository:
+   `kubectl get policyexception -n kyverno` must no longer list it, and the
+   application `kyverno-policies` must be `Synced` (an exception still in the
+   cluster but absent from Git shows as `OutOfSync`, pending prune). Close the work item.
 
 ## 4. Test the exception (T15.3)
 
@@ -116,7 +131,7 @@ sed 's/DIGEST_UNSIGNED/<digest of the unsigned artifact>/' _docs/technical/admis
 # after 60 seconds the result is back to error or fail
 ```
 
-Record the results in the verification report.
+The test exception is applied and deleted by hand with `kubectl`, it is not in `platform/kyverno/policies/` and Argo CD does not manage it. Record the results in the verification report.
 
 ## 5. What an exception never covers
 
