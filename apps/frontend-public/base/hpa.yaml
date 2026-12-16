@@ -1,0 +1,23 @@
+# T06.4 : autoscaling CPU, 2 pods minimum (même plancher que le PDB), 4 maximum.
+# Le seuil de 70 % se calcule sur resources.requests.cpu du conteneur (50m).
+# Le nombre de pods est piloté par cet HPA : ne pas remettre "replicas" dans le Deployment,
+# Argo CD (selfHeal) le ramènerait à cette valeur à chaque synchronisation.
+# Au maximum de pods, voir _docs/technical/hpa-and-postgres-connections.md pour les connexions PostgreSQL.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: frontend-public
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: frontend-public
+  minReplicas: 2
+  maxReplicas: 4
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70

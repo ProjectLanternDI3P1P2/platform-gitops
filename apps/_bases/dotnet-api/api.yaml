@@ -20,7 +20,7 @@ metadata:
 spec:
   # 2 pods minimum, sur 2 workers différents (US-10 T10.07) :
   # la perte d'un worker ou d'un hôte Proxmox ne coupe pas le service.
-  replicas: 2
+  # replicas : piloté par l'HPA (hpa.yaml), minimum 2.
   selector:
     matchLabels:
       app.kubernetes.io/name: api
