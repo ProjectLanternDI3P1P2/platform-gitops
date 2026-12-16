@@ -1,4 +1,4 @@
-#Requires -Version 7.0
+﻿#Requires -Version 5.1
 
 [CmdletBinding()]
 param(
@@ -13,7 +13,7 @@ $dashboardDir = Join-Path $PSScriptRoot 'observability/devops-kpis/grafana/dashb
 
 $dashboards = foreach ($name in 'development', 'deployments', 'health', 'service') {
     $path = Join-Path $dashboardDir "$name.json"
-    Get-Content -LiteralPath $path -Raw -Encoding utf8 | ConvertFrom-Json -AsHashtable
+    Get-Content -LiteralPath $path -Raw -Encoding utf8 | ConvertFrom-Json
 }
 
 if (-not $GrafanaUrl) {
@@ -53,22 +53,26 @@ function Invoke-GrafanaRequest {
         Headers = $headers
         TimeoutSec = 30
         MaximumRedirection = 0
-        SkipHttpErrorCheck = $true
-        StatusCodeVariable = 'statusCode'
+        UseBasicParsing = $true
     }
     if ($Body) {
         $request.ContentType = 'application/json; charset=utf-8'
         $request.Body = [Text.Encoding]::UTF8.GetBytes(($Body | ConvertTo-Json -Depth 100 -Compress))
     }
 
-    $response = Invoke-RestMethod @request
-    if ($AllowMissing -and $statusCode -eq 404) {
-        return
+    try {
+        return (Invoke-RestMethod @request)
+    } catch {
+        $errorResponse = $_.Exception.Response
+        if ($null -eq $errorResponse) {
+            throw
+        }
+        $statusCode = [int]$errorResponse.StatusCode
+        if ($AllowMissing -and $statusCode -eq 404) {
+            return
+        }
+        throw "$Method $Path a renvoyé HTTP $statusCode. $($_.ErrorDetails.Message)"
     }
-    if ($statusCode -lt 200 -or $statusCode -ge 300) {
-        throw "$Method $Path a renvoyé HTTP $statusCode. $($response.message)"
-    }
-    return $response
 }
 
 try {
@@ -79,13 +83,13 @@ try {
         }
     } else {
         $query = [uri]::EscapeDataString($folderTitle)
-        $matches = @(Invoke-GrafanaRequest -Path "/api/search?type=dash-folder&query=$query" |
-            Where-Object { $_.title -ceq $folderTitle })
-        if ($matches.Count -gt 1) {
+        $searchResults = Invoke-GrafanaRequest -Path "/api/search?type=dash-folder&query=$query"
+        $matchingFolders = @($searchResults | Where-Object { $_.title -ceq $folderTitle })
+        if ($matchingFolders.Count -gt 1) {
             throw "Plusieurs dossiers portent le nom '$folderTitle'."
         }
-        if ($matches.Count -eq 1) {
-            $folderUid = $matches[0].uid
+        if ($matchingFolders.Count -eq 1) {
+            $folderUid = $matchingFolders[0].uid
         } else {
             Invoke-GrafanaRequest -Path $foldersApi -Method POST -Body @{
                 metadata = @{ name = $folderUid }
