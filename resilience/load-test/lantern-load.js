@@ -2,14 +2,14 @@
 //
 // Test de charge k6 des API Lantern. Chaque joueur virtuel fait, en boucle :
 //   login Keycloak -> classes de héros -> création d'un donjon -> lecture du run et de la carte
-//   -> types de monstres -> classement (privé puis public).
+//   -> négociation du hub de combat -> classement (privé puis public).
 // La charge monte par paliers (STEPS), avec un plateau STEP_HOLD par palier.
 //
 // Routes issues du dépôt : ingress de chaque overlay et DungeonRunController (dungeon-backend).
 //
 // Limites connues, à traiter avant de dire que le test couvre "le combat" :
 //  - Le combat réel passe par SignalR (/hubs/combats, /hubs/dungeons), non simulé ici.
-//    Le script lit seulement GET /api/v1/monster-types côté combat.
+//    Le script teste seulement la négociation POST /hubs/combats/negotiate.
 //  - POST /api/v1/dungeon-runs crée un run avec un gameSessionId aléatoire, sans passer par Player.
 //    En production, seul l'appel gRPC de Player désigne les héros du groupe.
 //
@@ -162,9 +162,16 @@ export default function playerSession() {
   sleep(1);
 
   group('combat', () => {
-    // Stand-in : le combat réel passe par SignalR (non simulé).
-    const r = http.get(`${BASE_URL}/api/v1/monster-types`, params(token, 'combat_monster_types'));
-    check(r, { 'monster-types 2xx': is2xx });
+    // Le service combat n'expose aucune route REST publique : son ingress ne route que
+    // /hubs/combats (et /api/v1/monster-types, absent du code de combat-backend : 404).
+    // On teste donc la négociation SignalR : elle traverse Traefik, le contrôle du JWT et le pod
+    // combat-api. Le combat lui-même (WebSocket) n'est pas simulé.
+    const r = http.post(
+      `${BASE_URL}/hubs/combats/negotiate?negotiateVersion=1`,
+      null,
+      params(token, 'combat_hub_negotiate'),
+    );
+    check(r, { 'combat hub negotiate 200': (res) => res.status === 200 });
   });
   sleep(1);
 
