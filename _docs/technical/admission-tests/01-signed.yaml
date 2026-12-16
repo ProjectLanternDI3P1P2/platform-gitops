@@ -5,6 +5,9 @@ metadata:
   name: t1-signed
   namespace: admission-test
 spec:
+  nodeSelector:
+    kubernetes.io/os: linux
+    node-role.kubernetes.io/worker: worker
   automountServiceAccountToken: false
   imagePullSecrets:
     - name: harbor-pull
