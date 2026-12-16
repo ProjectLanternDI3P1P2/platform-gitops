@@ -3,7 +3,9 @@
 [CmdletBinding()]
 param(
     [string]$GrafanaUrl,
-    [string]$Namespace = 'default'
+    [string]$Namespace = 'default',
+    [ValidateSet('development', 'deployments', 'health', 'service')]
+    [string]$UpdateDashboard
 )
 
 $ErrorActionPreference = 'Stop'
@@ -11,7 +13,10 @@ $folderTitle = 'Lantern DevOps'
 $folderUid = 'lantern-devops'
 $dashboardDir = Join-Path $PSScriptRoot '../dashboards'
 
-$dashboards = foreach ($name in 'development', 'deployments', 'health', 'service') {
+$dashboardNames = if ($UpdateDashboard) { $UpdateDashboard.ToLowerInvariant() } else {
+    'development', 'deployments', 'health', 'service'
+}
+$dashboards = foreach ($name in $dashboardNames) {
     $path = Join-Path $dashboardDir "$name.json"
     Get-Content -LiteralPath $path -Raw -Encoding utf8 | ConvertFrom-Json
 }
@@ -41,7 +46,7 @@ $headers = @{
 function Invoke-GrafanaRequest {
     param(
         [string]$Path,
-        [ValidateSet('GET', 'POST')]
+        [ValidateSet('GET', 'POST', 'PUT')]
         [string]$Method = 'GET',
         [hashtable]$Body,
         [switch]$AllowMissing
@@ -91,6 +96,9 @@ try {
         if ($matchingFolders.Count -eq 1) {
             $folderUid = $matchingFolders[0].uid
         } else {
+            if ($UpdateDashboard) {
+                throw "Le dossier '$folderTitle' est introuvable."
+            }
             Invoke-GrafanaRequest -Path $foldersApi -Method POST -Body @{
                 metadata = @{ name = $folderUid }
                 spec = @{ title = $folderTitle }
@@ -100,13 +108,33 @@ try {
     }
 
     foreach ($dashboard in $dashboards) {
-        $existing = Invoke-GrafanaRequest -Path "$dashboardsApi/$($dashboard.uid)" -AllowMissing
+        $dashboardPath = "$dashboardsApi/$($dashboard.uid)"
+        $existing = Invoke-GrafanaRequest -Path $dashboardPath -AllowMissing
         if ($existing) {
             if ($existing.metadata.annotations.'grafana.app/folder' -cne $folderUid) {
                 throw "Le tableau '$($dashboard.title)' existe dans un autre dossier (UID $($dashboard.uid))."
             }
-            Write-Host "Déjà présent — $($dashboard.title)"
+            if (-not $UpdateDashboard) {
+                Write-Host "Déjà présent — $($dashboard.title)"
+                continue
+            }
+            if (-not $existing.metadata.resourceVersion) {
+                throw "La version du tableau '$($dashboard.title)' est introuvable."
+            }
+            Invoke-GrafanaRequest -Path $dashboardPath -Method PUT -Body @{
+                metadata = @{
+                    name = $dashboard.uid
+                    resourceVersion = $existing.metadata.resourceVersion
+                    annotations = $existing.metadata.annotations
+                    labels = $existing.metadata.labels
+                }
+                spec = $dashboard
+            } | Out-Null
+            Write-Host "Mis à jour — $($dashboard.title)"
             continue
+        }
+        if ($UpdateDashboard) {
+            throw "Le tableau '$($dashboard.title)' est introuvable (UID $($dashboard.uid))."
         }
 
         Invoke-GrafanaRequest -Path $dashboardsApi -Method POST -Body @{
