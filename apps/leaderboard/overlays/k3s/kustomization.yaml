@@ -15,6 +15,7 @@ resources:
 
 patches:
   - path: settings.yaml
+  - path: resources.yaml
   # MongoDB + RabbitMQ (voir data-services.yaml).
   - path: data-services.yaml
 

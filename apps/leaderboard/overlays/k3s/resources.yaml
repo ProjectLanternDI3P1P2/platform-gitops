@@ -1,0 +1,19 @@
+# T06.2 : requests/limits de leaderboard-api, issues du test de charge (T06.1, T06.8).
+# Pic observé : 240m CPU / 175Mi ; au repos : 4m / 143Mi.
+# Les autres API (combat, rewards) gardent les valeurs de la base _bases/dotnet-api.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+spec:
+  template:
+    spec:
+      containers:
+        - name: api
+          resources:
+            requests:
+              cpu: 200m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
