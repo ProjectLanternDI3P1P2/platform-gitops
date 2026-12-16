@@ -9,7 +9,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $folderTitle = 'Lantern DevOps'
 $folderUid = 'lantern-devops'
-$dashboardDir = Join-Path $PSScriptRoot 'observability/devops-kpis/grafana/dashboards'
+$dashboardDir = Join-Path $PSScriptRoot '../dashboards'
 
 $dashboards = foreach ($name in 'development', 'deployments', 'health', 'service') {
     $path = Join-Path $dashboardDir "$name.json"

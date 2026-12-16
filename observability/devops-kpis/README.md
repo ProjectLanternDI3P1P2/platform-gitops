@@ -54,6 +54,24 @@ The [service catalogue](collector/services.json) maps the Argo CD Application an
     - role: /path/to/platform-gitops/observability/devops-kpis/grafana/ansible
 ```
 
+### Import the dashboards through the Grafana API
+
+For a manual import, run the script for your shell from the root of `platform-gitops`.
+
+Windows PowerShell 5.1 or later:
+
+```powershell
+.\observability\devops-kpis\grafana\scripts\Import-GrafanaDashboards.ps1
+```
+
+Bash with `curl` and `jq`:
+
+```bash
+./observability/devops-kpis/grafana/scripts/import-grafana-dashboards.sh
+```
+
+Enter the Grafana URL and a service account token with permission to create folders and dashboards. The scripts import missing dashboards into the **Lantern DevOps** folder. Select the Kubernetes Loki datasource on each dashboard.
+
 ### Bootstrap the collector credentials
 
 Load the four environment variables from the team's secret store on an authorized workstation.

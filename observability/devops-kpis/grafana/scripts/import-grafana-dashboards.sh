@@ -19,7 +19,7 @@ for command in curl jq; do
 done
 
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-dashboard_dir="$script_dir/observability/devops-kpis/grafana/dashboards"
+dashboard_dir="$script_dir/../dashboards"
 dashboard_names=(development deployments health service)
 for name in "${dashboard_names[@]}"; do
     jq -e '(.uid | type == "string" and length > 0) and (.panels | type == "array")' \
