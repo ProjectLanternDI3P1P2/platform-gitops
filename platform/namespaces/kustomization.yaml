@@ -17,3 +17,4 @@ resources:
   - redis.yaml
   - cert-manager.yaml
   - kyverno.yaml
+  - admission-test.yaml
