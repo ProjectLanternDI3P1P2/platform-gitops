@@ -39,17 +39,16 @@ const KC_REALM = __ENV.KC_REALM || 'lantern';
 const KC_CLIENT_ID = __ENV.KC_CLIENT_ID || 'lantern-public';
 const USER_PREFIX = __ENV.USER_PREFIX || 'loadtest';
 const USER_PASSWORD = __ENV.USER_PASSWORD || '';
-const USER_COUNT = parseInt(__ENV.USER_COUNT || '100', 10);
+const USER_COUNT = Number.parseInt(__ENV.USER_COUNT || '100', 10);
 const STEP_HOLD = __ENV.STEP_HOLD || '2m'; // durée de chaque palier
 const STEP_RAMP = __ENV.STEP_RAMP || '30s'; // montée entre deux paliers
-const STEPS = (__ENV.STEPS || '10,25,50,100,150').split(',').map((s) => parseInt(s, 10));
+const STEPS = (__ENV.STEPS || '10,25,50,100,150').split(',').map((s) => Number.parseInt(s, 10));
 const SMOKE = __ENV.SMOKE === '1';
 
 // ---------- Scénario ----------
 const stages = [];
 for (const target of STEPS) {
-  stages.push({ duration: STEP_RAMP, target });
-  stages.push({ duration: STEP_HOLD, target });
+  stages.push({ duration: STEP_RAMP, target }, { duration: STEP_HOLD, target });
 }
 stages.push({ duration: STEP_RAMP, target: 0 });
 
@@ -79,7 +78,7 @@ function username() {
 
 function uuid4() {
   return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
-    const r = Math.trunc(Math.random() * 16);
+    const r = Math.trunc(Math.random() * 16); // NOSONAR : identifiant de test, pas de besoin cryptographique
     return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
   });
 }
@@ -114,7 +113,7 @@ function is2xx(r) {
 }
 
 // ---------- Une itération = une session de jeu ----------
-export default function () {
+export default function playerSession() {
   if (!USER_PASSWORD) {
     throw new Error('USER_PASSWORD manquant : passer -e USER_PASSWORD=...');
   }
@@ -144,6 +143,8 @@ export default function () {
       runId = create.json('id');
       seed = create.json('seed');
     } catch (e) {
+      // Réponse non JSON (erreur HTTP) : déjà signalée par le check "dungeon-run create" ci-dessus.
+      // On ignore l'exception volontairement et on saute les appels qui ont besoin de l'id.
       runId = null;
     }
     if (runId) {
@@ -174,5 +175,5 @@ export default function () {
     check(pub, { 'leaderboard public 200': (r) => r.status === 200 });
   });
 
-  sleep(1 + Math.random() * 2); // temps de réflexion du joueur
+  sleep(1 + Math.random() * 2); // NOSONAR : temps de réflexion aléatoire du joueur, pas de besoin cryptographique
 }
