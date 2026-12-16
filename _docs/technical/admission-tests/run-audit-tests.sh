@@ -4,7 +4,9 @@
 #
 # Usage: bash run-audit-tests.sh [audit|deny]     (default: audit)
 #   audit: the four pods must be admitted; the failures are read in the policy reports.
-#   deny : case 1 must be admitted; cases 2, 3 and 4 must be refused by the webhook.
+#   deny : case 1 must be admitted; cases 2, 3 and 4 must be refused by the expected policy,
+#          for the expected reason (a refusal by another webhook, or caused by a Harbor
+#          read error where a signature failure is expected, is reported as unexpected).
 # The four pods are deleted and created again at every run, so each run tests the
 # admission again. Exit code: 0 when every case matches, 1 when a case does not,
 # 2 when the cluster cannot be reached or the rights are missing.
@@ -38,25 +40,42 @@ kubectl delete pod t1-signed t2-unsigned t3-wrong-key t4-foreign-registry -n "$N
 
 FAILED=0
 SUMMARY=""
-# run_case <number> <expected: admitted|refused> <manifest> [sed expression]
+# Reasons found in a refusal message
+SIG_RE='signature verification failed|no matching signatures|no signatures found|invalid signature'
+READ_RE='failed to get imagedata|UNAUTHORIZED|PROJECTPOLICYVIOLATION|HTTP 412|x509|connection refused|i/o timeout|failed to evaluate policy'
+# run_case <number> <expected: admitted|refused> <manifest> <sed expr or -> <policy> <reason: signature|signature-or-harbor|registry>
 run_case() {
-  local n="$1" expected="$2" file="$3" sedexpr="${4:-}" out rc got verdict
+  local n="$1" expected="$2" file="$3" sedexpr="$4" policy="$5" reason="$6" out rc got verdict why=""
   echo; echo "=== Case $n (expected: $expected)"
-  if [ -n "$sedexpr" ]; then out="$(sed "$sedexpr" "$file" | kubectl apply -f - 2>&1)"; rc=$?
+  if [ "$sedexpr" != "-" ]; then out="$(sed "$sedexpr" "$file" | kubectl apply -f - 2>&1)"; rc=$?
   else out="$(kubectl apply -f "$file" 2>&1)"; rc=$?; fi
   echo "$out"
   if [ "$rc" -eq 0 ]; then got=admitted
-  elif echo "$out" | grep -qi "denied the request"; then got=refused
+  elif echo "$out" | grep -qi "denied the request"; then
+    got=refused
+    # the refusal must come from the expected policy
+    if ! echo "$out" | grep -q "$policy"; then got="refused-by-other-webhook"
+    else
+      case "$reason" in
+        signature)
+          echo "$out" | grep -Eqi "$SIG_RE" || got="refused-for-other-reason" ;;
+        signature-or-harbor)
+          if echo "$out" | grep -Eqi "$SIG_RE"; then why=" (reason: signature)"
+          elif echo "$out" | grep -Eqi "$READ_RE"; then why=" (reason: Harbor read error, the signature rule was not evaluated)"
+          else got="refused-for-other-reason"; fi ;;
+        registry) : ;;
+      esac
+    fi
   else got="error"; fi
-  if [ "$got" = "$expected" ]; then verdict=OK; else verdict="UNEXPECTED ($got)"; FAILED=1; fi
-  SUMMARY="${SUMMARY}case $n: expected $expected, got $got -> $verdict"$'\n'
+  if [ "$got" = "$expected" ]; then verdict="OK${why}"; else verdict="UNEXPECTED ($got)"; FAILED=1; fi
+  SUMMARY="${SUMMARY}case $n: expected $expected by $policy, got $got -> $verdict"$'\n'
 }
 
 if [ "$MODE" = "audit" ]; then E2=admitted; else E2=refused; fi
-run_case 1 admitted "$DIR/01-signed.yaml"
-run_case 2 "$E2" "$DIR/02-unsigned.yaml" "s/DIGEST_UNSIGNED/${UNSIGNED_DIGEST}/"
-run_case 3 "$E2" "$DIR/03-wrong-key.yaml"
-run_case 4 "$E2" "$DIR/04-foreign-registry.yaml"
+run_case 1 admitted "$DIR/01-signed.yaml" - verify-lantern-images signature
+run_case 2 "$E2" "$DIR/02-unsigned.yaml" "s/DIGEST_UNSIGNED/${UNSIGNED_DIGEST}/" verify-lantern-images signature-or-harbor
+run_case 3 "$E2" "$DIR/03-wrong-key.yaml" - verify-lantern-images signature
+run_case 4 "$E2" "$DIR/04-foreign-registry.yaml" - restrict-lantern-image-registries registry
 
 echo; echo "=== Pods"
 kubectl get pods -n "$NS"
