@@ -78,10 +78,10 @@ spec:
     resources:
       limits:
         cpu: "1"
-        memory: 1Gi
-      requests:
-        cpu: 200m
         memory: 256Mi
+      requests:
+        cpu: 250m
+        memory: 128Mi
     service:
       spec:
         externalTrafficPolicy: Local
