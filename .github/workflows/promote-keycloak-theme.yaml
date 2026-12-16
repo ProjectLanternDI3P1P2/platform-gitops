@@ -29,6 +29,7 @@ jobs:
         env:
           IMAGE: ${{ github.event.client_payload.image }}
           TAG: ${{ github.event.client_payload.tag }}
+          DIGEST: ${{ github.event.client_payload.digest }}
           SOURCE_REPOSITORY: ${{ github.event.client_payload.source_repository }}
           SOURCE_REVISION: ${{ github.event.client_payload.source_revision }}
         run: node .github/scripts/promote-keycloak-theme.mjs

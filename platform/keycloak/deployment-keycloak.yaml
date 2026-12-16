@@ -72,7 +72,7 @@ spec:
 
       containers:
         - name: keycloak
-          image: 10.4.111.200:18443/lantern/keycloak-theme:v0.9.0
+          image: 10.4.111.200:18443/lantern/keycloak-theme:v0.9.0@sha256:080048f299379f00c6f50f442289b1635c07ba2598a086d981e666af1779564e
           imagePullPolicy: IfNotPresent
 
           args:
