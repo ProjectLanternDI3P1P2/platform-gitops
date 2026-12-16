@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: admission-test
+  labels:
+    app.kubernetes.io/part-of: lantern-platform
+    app.kubernetes.io/component: security-testing
