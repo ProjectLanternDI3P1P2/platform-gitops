@@ -1,29 +1,62 @@
 #!/usr/bin/env bash
-# Runs the four image admission cases (T15.2) and prints the Kyverno results.
-# Only touches the namespace admission-test. Works in Audit and in Deny mode:
-# in Deny mode a refused pod prints the webhook message when it is applied.
-# Usage: bash run-audit-tests.sh   (from any folder; needs kubectl connected to the cluster)
+# Runs the four image admission cases (T15.2) and checks the outcome of each one.
+# Only touches the namespace admission-test.
+#
+# Usage: bash run-audit-tests.sh [audit|deny]     (default: audit)
+#   audit: the four pods must be admitted; the failures are read in the policy reports.
+#   deny : case 1 must be admitted; cases 2, 3 and 4 must be refused by the webhook.
+# The four pods are deleted and created again at every run, so each run tests the
+# admission again. Exit code: 0 when every case matches, 1 when a case does not,
+# 2 when the cluster cannot be reached or the rights are missing.
 set -u
+MODE="${1:-audit}"
+case "$MODE" in audit|deny) ;; *) echo "Usage: $0 [audit|deny]" >&2; exit 2 ;; esac
 DIR="$(cd "$(dirname "$0")" && pwd)"
 NS=admission-test
 UNSIGNED_DIGEST="${UNSIGNED_DIGEST:-sha256:a463c65a7176de03544dafd14e47ee076f248356691eef4ea310015f753830ab}"
-OUT="$HOME/admission-results-$(date +%Y%m%d-%H%M).txt"
+OUT="$HOME/admission-results-$MODE-$(date +%Y%m%d-%H%M).txt"
 exec > >(tee "$OUT") 2>&1
 
-echo "=== Policies"
-kubectl get imagevalidatingpolicies,validatingpolicies
+echo "=== Mode: $MODE"
+echo "=== Cluster access"
+if ! kubectl get nodes >/dev/null 2>&1; then
+  echo "ERROR: kubectl cannot reach the cluster. No case was tested." >&2; exit 2
+fi
+kubectl get namespace "$NS" >/dev/null 2>&1 || kubectl create namespace "$NS" || { echo "ERROR: cannot create $NS" >&2; exit 2; }
+for verb in create delete get; do
+  if [ "$(kubectl auth can-i "$verb" pods -n "$NS" 2>/dev/null)" != "yes" ]; then
+    echo "ERROR: missing right to $verb pods in $NS. No case was tested." >&2; exit 2
+  fi
+done
+echo "ok"
 
-echo; echo "=== Namespace"
-kubectl get namespace "$NS" >/dev/null 2>&1 || kubectl create namespace "$NS"
+echo; echo "=== Policies"
+kubectl get imagevalidatingpolicies,validatingpolicies || { echo "ERROR: cannot read the policies" >&2; exit 2; }
 
-echo; echo "=== Case 1: signed image (expected: admitted, pass)"
-kubectl apply -f "$DIR/01-signed.yaml"
-echo; echo "=== Case 2: unsigned image (expected: fail)"
-sed "s/DIGEST_UNSIGNED/${UNSIGNED_DIGEST}/" "$DIR/02-unsigned.yaml" | kubectl apply -f -
-echo; echo "=== Case 3: image signed with another key (expected: fail)"
-kubectl apply -f "$DIR/03-wrong-key.yaml"
-echo; echo "=== Case 4: image from another registry (expected: fail)"
-kubectl apply -f "$DIR/04-foreign-registry.yaml"
+echo; echo "=== Clean the pods of a previous run"
+kubectl delete pod t1-signed t2-unsigned t3-wrong-key t4-foreign-registry -n "$NS" --ignore-not-found --wait=true
+
+FAILED=0
+SUMMARY=""
+# run_case <number> <expected: admitted|refused> <manifest> [sed expression]
+run_case() {
+  local n="$1" expected="$2" file="$3" sedexpr="${4:-}" out rc got verdict
+  echo; echo "=== Case $n (expected: $expected)"
+  if [ -n "$sedexpr" ]; then out="$(sed "$sedexpr" "$file" | kubectl apply -f - 2>&1)"; rc=$?
+  else out="$(kubectl apply -f "$file" 2>&1)"; rc=$?; fi
+  echo "$out"
+  if [ "$rc" -eq 0 ]; then got=admitted
+  elif echo "$out" | grep -qi "denied the request"; then got=refused
+  else got="error"; fi
+  if [ "$got" = "$expected" ]; then verdict=OK; else verdict="UNEXPECTED ($got)"; FAILED=1; fi
+  SUMMARY="${SUMMARY}case $n: expected $expected, got $got -> $verdict"$'\n'
+}
+
+if [ "$MODE" = "audit" ]; then E2=admitted; else E2=refused; fi
+run_case 1 admitted "$DIR/01-signed.yaml"
+run_case 2 "$E2" "$DIR/02-unsigned.yaml" "s/DIGEST_UNSIGNED/${UNSIGNED_DIGEST}/"
+run_case 3 "$E2" "$DIR/03-wrong-key.yaml"
+run_case 4 "$E2" "$DIR/04-foreign-registry.yaml"
 
 echo; echo "=== Pods"
 kubectl get pods -n "$NS"
@@ -40,4 +73,8 @@ kubectl logs -n kyverno -l app.kubernetes.io/component=admission-controller --ta
 echo; echo "=== Events"
 kubectl get events -n "$NS" --sort-by=.lastTimestamp | tail -15
 
-echo; echo "Saved in $OUT"
+echo; echo "=== Summary ($MODE)"
+printf '%s' "$SUMMARY"
+if [ "$FAILED" -eq 0 ]; then echo "RESULT: all admission outcomes match"; else echo "RESULT: at least one case does not match"; fi
+echo "Saved in $OUT"
+exit "$FAILED"
