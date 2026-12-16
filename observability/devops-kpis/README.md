@@ -73,7 +73,17 @@ Bash with `curl` and `jq`:
 
 Enter the Grafana URL and a service account token with permission to create folders and dashboards. The scripts import missing dashboards into the **Lantern DevOps** folder. Select the Kubernetes Loki datasource on each dashboard.
 
-To update an existing dashboard from this repository, apply the Grafana Ansible role from the rollout above. The provider updates the dashboard with the same UID.
+To update a dashboard previously imported with the script, pass its file name without the `.json` extension. The token must have permission to edit that dashboard. The update replaces its definition with the repository JSON and keeps its UID and folder.
+
+```powershell
+.\observability\devops-kpis\grafana\scripts\Import-GrafanaDashboards.ps1 -UpdateDashboard deployments
+```
+
+```bash
+./observability/devops-kpis/grafana/scripts/import-grafana-dashboards.sh --update-dashboard deployments
+```
+
+For dashboards managed by the Grafana Ansible role, apply the role from the rollout above.
 
 ### Bootstrap the collector credentials
 
