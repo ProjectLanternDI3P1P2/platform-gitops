@@ -22,7 +22,7 @@ metadata:
   labels:
     app.kubernetes.io/name: frontend-game
 spec:
-  replicas: 2
+  # replicas : piloté par l'HPA (hpa.yaml), minimum 2.
   selector:
     matchLabels:
       app.kubernetes.io/name: frontend-game

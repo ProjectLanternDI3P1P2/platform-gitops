@@ -4,3 +4,4 @@ kind: Kustomization
 resources:
   - frontend.yaml
   - pdb.yaml
+  - hpa.yaml
