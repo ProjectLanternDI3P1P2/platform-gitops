@@ -8,6 +8,9 @@ metadata:
   name: t2-unsigned
   namespace: admission-test
 spec:
+  nodeSelector:
+    kubernetes.io/os: linux
+    node-role.kubernetes.io/worker: worker
   automountServiceAccountToken: false
   imagePullSecrets:
     - name: harbor-pull
