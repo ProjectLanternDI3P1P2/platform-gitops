@@ -228,6 +228,7 @@ metadata:
 spec:
   validationActions:
     - Audit
+    - Warn
 
   failurePolicy: Ignore
 
