@@ -80,7 +80,7 @@ Never disable the scan, the signature or the provenance checks without a documen
 
 ## 7. Suspected compromise of the key, of the Harbor robot or of an image
 
-1. Revoke at once: disable the Harbor robot of the CD, and remove the compromised public key from the Kyverno policy (pull request, or `kubectl edit clusterpolicy verify-lantern-images` in an emergency, logged in a work item).
+1. Revoke at once: disable the Harbor robot of the CD, and remove the compromised public key from the Kyverno policy (pull request, or `kubectl edit imagevalidatingpolicy verify-lantern-images` in an emergency, logged in a work item).
 2. Report to the Security team without delay.
 3. Generate a new key pair (section 6, steps 1 to 4), create a new robot account and update the secrets.
 4. Rescan the images concerned, redeploy from a verified build, re-sign the trusted images.
