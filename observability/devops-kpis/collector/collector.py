@@ -37,7 +37,10 @@ SONAR_METRICS = (
     "software_quality_maintainability_issues",
 )
 FAILURE = {"failure", "timed_out", "startup_failure"}
-EVENT_KINDS = {"ci_completed_timestamp_seconds", "ci_duration_seconds", "ci_check_failed", "argo_sync_failed"}
+EVENT_KINDS = {
+    "ci_completed_timestamp_seconds", "ci_duration_seconds", "ci_check_failed",
+    "release_completed_timestamp_seconds", "argo_sync_failed",
+}
 QUANTITY_NUMBER = re.compile(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)")
 QUANTITY_EXPONENT = re.compile(r"[+-]?\d+")
 QUANTITY_SCALE = {
@@ -435,6 +438,16 @@ def release_candidates(artifacts):
     return sorted(candidates, key=lambda pair: tuple(map(int, pair[0][1:].split("."))), reverse=True)
 
 
+def release_metrics(metrics, runs):
+    for run in runs:
+        tag = evidence(run.get("head_branch"), RELEASE)
+        conclusion = run.get("conclusion")
+        if tag and run["event"] == "push" and run["status"] == "completed" and conclusion:
+            end = timestamp(run["updated_at"])
+            metrics.add("release_completed_timestamp_seconds", end, tag=tag, conclusion=conclusion,
+                        run_id=run["id"], attempt=run["run_attempt"], event_time=end)
+
+
 def delivery_jobs(metrics, repo, runs, tags):
     verified = {}
     if not runs:
@@ -664,6 +677,7 @@ def collect(service, metrics):
     cd_runs = metrics.source("github_delivery", lambda: github_runs(repo, service["cd"], 50))
     tags = {tag for tag, _ in release_candidates(artifacts or [])}
     if cd_runs:
+        release_metrics(metrics, cd_runs)
         tags.update(run["head_branch"] for run in cd_runs if RELEASE.fullmatch(run.get("head_branch") or ""))
     verified = delivery_jobs(metrics, repo, cd_runs, tags)
     image_metrics(metrics, name, artifacts or [], verified, desired, workload, argo)

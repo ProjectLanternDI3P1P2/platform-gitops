@@ -114,6 +114,29 @@ class CollectorTest(unittest.TestCase):
         checks = {row["check"]: row["value"] for row in metrics.rows if row["kind"] == "ci_check_failed"}
         self.assertEqual(checks, {"build": 0, "test": 1})
 
+    def test_release_rate_records_completed_version_pushes_and_their_retries(self):
+        release = {"id": 123, "event": "push", "head_branch": "v1.2.0", "status": "completed",
+                   "run_attempt": 1, "conclusion": "failure", "updated_at": DATE}
+        retry = {**release, "run_attempt": 2, "conclusion": "success", "updated_at": "2026-11-27T10:10:00Z"}
+        cancelled = {**release, "id": 124, "head_branch": "v1.3.0", "conclusion": "cancelled"}
+        runs = [release, retry, cancelled, {**release, "run_attempt": 3, "status": "in_progress", "conclusion": None},
+                {**release, "head_branch": "main"}, {**release, "event": "workflow_dispatch"},
+                {**release, "head_branch": "v1.3.0-rc.1"}, {**release, "conclusion": None}]
+        metrics = collector.Observations(SERVICE)
+        collector.release_metrics(metrics, runs)
+        events = OrderedDict()
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            collector.emit_snapshot(metrics.rows, 10, events)
+            collector.emit_snapshot(metrics.rows, 20, events)
+        rows = [json.loads(line.removeprefix("LANTERN_KPI ")) for line in output.getvalue().splitlines()]
+        self.assertEqual([(row["tag"], row["run_id"], row["attempt"], row["conclusion"]) for row in rows],
+                         [("v1.2.0", 123, 1, "failure"), ("v1.2.0", 123, 2, "success"),
+                          ("v1.3.0", 124, 1, "cancelled")])
+        self.assertTrue(all(row["kind"] == "release_completed_timestamp_seconds" for row in rows))
+        self.assertEqual(rows[1]["value"], collector.timestamp(retry["updated_at"]))
+        self.assertEqual(rows[1]["event_time"], rows[1]["value"])
+
     def test_release_accepts_existing_combined_build_and_push_step(self):
         runs = [{"id": 123, "event": "push", "head_branch": "v1.2.0", "status": "completed",
                  "run_attempt": 1, "head_sha": SHA, "updated_at": DATE}]
