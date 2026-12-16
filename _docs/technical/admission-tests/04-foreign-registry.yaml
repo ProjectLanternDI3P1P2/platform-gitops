@@ -5,6 +5,9 @@ metadata:
   name: t4-foreign-registry
   namespace: admission-test
 spec:
+  nodeSelector:
+    kubernetes.io/os: linux
+    node-role.kubernetes.io/worker: worker
   automountServiceAccountToken: false
   securityContext:
     runAsNonRoot: true
