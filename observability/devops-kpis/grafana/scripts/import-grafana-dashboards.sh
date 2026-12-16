@@ -2,13 +2,27 @@
 set +x
 set -euo pipefail
 
+usage() {
+    printf 'Usage: %s [--update-dashboard development|deployments|health|service] [URL_GRAFANA]\n' "${0##*/}"
+}
+
 if [[ ${1:-} == "-h" || ${1:-} == "--help" ]]; then
-    printf 'Usage: %s [URL_GRAFANA]\n' "${0##*/}"
+    usage
     printf 'Namespace Grafana par défaut: default (variable GRAFANA_NAMESPACE).\n'
     exit 0
 fi
+dashboard_names=(development deployments health service)
+update_dashboard=''
+if [[ ${1:-} == "--update-dashboard" ]]; then
+    case ${2:-} in
+        development|deployments|health|service) update_dashboard=$2 ;;
+        *) usage >&2; exit 2 ;;
+    esac
+    dashboard_names=("$update_dashboard")
+    shift 2
+fi
 if (( $# > 1 )); then
-    printf 'Usage: %s [URL_GRAFANA]\n' "${0##*/}" >&2
+    usage >&2
     exit 2
 fi
 for command in curl jq; do
@@ -20,7 +34,6 @@ done
 
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 dashboard_dir="$script_dir/../dashboards"
-dashboard_names=(development deployments health service)
 for name in "${dashboard_names[@]}"; do
     jq -e '(.uid | type == "string" and length > 0) and (.panels | type == "array")' \
         "$dashboard_dir/$name.json" >/dev/null
@@ -88,6 +101,10 @@ else
     matching_folders=$(jq -c --arg title "$folder_title" '[.[] | select(.title == $title)]' <<<"$results")
     case $(jq 'length' <<<"$matching_folders") in
         0)
+            if [[ -n $update_dashboard ]]; then
+                printf "Le dossier '%s' est introuvable.\n" "$folder_title" >&2
+                exit 1
+            fi
             body=$(jq -cn --arg uid "$folder_uid" --arg title "$folder_title" \
                 '{metadata: {name: $uid}, spec: {title: $title}}')
             grafana_request POST "$folders_api" "$body" >/dev/null
@@ -105,15 +122,32 @@ for name in "${dashboard_names[@]}"; do
     file="$dashboard_dir/$name.json"
     uid=$(jq -r '.uid | @uri' "$file")
     title=$(jq -r '.title' "$file")
-    existing=$(grafana_request GET "$dashboards_api/$uid" '' true)
+    dashboard_path="$dashboards_api/$uid"
+    existing=$(grafana_request GET "$dashboard_path" '' true)
     if [[ -n $existing ]]; then
         existing_folder=$(jq -r '.metadata.annotations["grafana.app/folder"] // empty' <<<"$existing")
         if [[ $existing_folder != "$folder_uid" ]]; then
             printf 'Le tableau %s existe dans un autre dossier (UID %s).\n' "$title" "$uid" >&2
             exit 1
         fi
-        printf 'Déjà présent — %s\n' "$title"
+        if [[ -z $update_dashboard ]]; then
+            printf 'Déjà présent — %s\n' "$title"
+            continue
+        fi
+        if ! body=$(jq -ce --slurpfile dashboard "$file" '
+            select(.metadata.resourceVersion | type == "string" and length > 0) |
+            {metadata: (.metadata | {name, resourceVersion, annotations, labels}), spec: $dashboard[0]}
+        ' <<<"$existing"); then
+            printf "La version du tableau '%s' est introuvable.\n" "$title" >&2
+            exit 1
+        fi
+        grafana_request PUT "$dashboard_path" "$body" >/dev/null
+        printf 'Mis à jour — %s\n' "$title"
         continue
+    fi
+    if [[ -n $update_dashboard ]]; then
+        printf "Le tableau '%s' est introuvable (UID %s).\n" "$title" "$uid" >&2
+        exit 1
     fi
 
     body=$(jq -c --arg folder "$folder_uid" \
