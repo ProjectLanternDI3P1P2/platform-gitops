@@ -28,6 +28,23 @@ Les valeurs sont **provisoires** : elles viennent d'un seul test, et les pics ne
 
 La mémoire change très peu entre le repos et la charge (cas des applications .NET et de Keycloak, qui gardent leur mémoire) : les requests mémoire doivent donc être proches de l'usage au repos, et pas seulement du pic.
 
+## Statut : valeurs retenues et appliquées (T06.2)
+
+L'équipe a relu le tableau le 16/12/2026 et conserve toutes les valeurs proposées. Elles ont été appliquées dans platform-gitops (branche `t06-2-requests-limits`, PR n° : à compléter).
+
+- `dungeon-api` et `leaderboard-api` : nouveau fichier `resources.yaml` dans leur overlay, pour ne pas modifier combat et rewards qui partagent la base `_bases/dotnet-api`.
+- Keycloak : `platform/keycloak/deployment-keycloak.yaml`.
+- Traefik : `platform/traefik/k3s/helmchartconfig.yaml`.
+
+Vérification faite après le merge, le 16/12/2026 vers 13h25 :
+
+- Argo CD : `dungeon`, `leaderboard`, `keycloak`, `traefik` et `platform` sont `Synced` et `Healthy`.
+- `kubectl describe pod` confirme les requests et limits sur dungeon, Keycloak et Traefik. Aucun redémarrage, tous les pods sont `Ready`.
+- Les HPA affichent des métriques réelles (par exemple `dungeon-api` 8 %/70 %), sans `<unknown>`.
+- Les pods combat, rewards, player et frontends gardent leurs valeurs d'origine.
+
+Le comportement des HPA avec ces nouvelles requests n'a pas été retesté sous charge.
+
 ## Points à décider avec l'équipe
 
 1. **Keycloak** : son CPU a atteint 85 % de sa limite (765m sur 900m) et le login est la route la plus lente. Passer la limite CPU à 1500m est proposé.
