@@ -23,9 +23,10 @@ metadata:
 
 spec:
   validationActions:
+    - Deny
     - Audit
 
-  failurePolicy: Ignore
+  failurePolicy: Fail
 
   webhookConfiguration:
     timeoutSeconds: 30
@@ -227,10 +228,10 @@ metadata:
 
 spec:
   validationActions:
+    - Deny
     - Audit
-    - Warn
 
-  failurePolicy: Ignore
+  failurePolicy: Fail
 
   webhookConfiguration:
     timeoutSeconds: 30
