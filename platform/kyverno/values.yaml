@@ -1,3 +1,19 @@
+# Kyverno - US-07 / US-15
+# Task 986 - Install and configure the policy engine
+# Helm chart: 3.10.0
+# Kyverno version: v1.20.0
+# CA bundle supplied from Ansible controller lxc-ansible-01; verify trust provenance before deployment.
+features:
+  policyExceptions:
+    enabled: true
+    namespace: kyverno-exceptions
+global:
+  nodeSelector:
+    kubernetes.io/os: linux
+    node-role.kubernetes.io/worker: worker
+
+  caCertificates:
+    data: |
       -----BEGIN CERTIFICATE-----
       MIIH0zCCBbugAwIBAgIIXsO3pkN/pOAwDQYJKoZIhvcNAQEFBQAwQjESMBAGA1UE
       AwwJQUNDVlJBSVoxMRAwDgYDVQQLDAdQS0lBQ0NWMQ0wCwYDVQQKDARBQ0NWMQsw
@@ -3687,7 +3703,6 @@
       eY7ex5/V055+/c3A/aQLJD9AB3GnJM36JFnJdA9Ul4v1weZho7G+qL4+rOl8MHI9
       OwdiIvNNHIpl
       -----END CERTIFICATE-----
-      
       -----BEGIN CERTIFICATE-----
       MIID9zCCAl+gAwIBAgIIepnswbE+dyMwDQYJKoZIhvcNAQELBQAwKTEnMCUGA1UE
       AxMeTGFudGVybiBIYXJib3IgUHJpdmF0ZSBDQSAyMDI2MB4XDTI2MTAyMTEyNDYw
@@ -3712,3 +3727,36 @@
       Ltz2e+1EOB0gvrG888LsjdFK/2Q2lEjRSys6+eIgIacnaWyLKvkgbKLyz/zijCMP
       basacV/alepWBLw=
       -----END CERTIFICATE-----
+
+admissionController:
+  replicas: 3
+  updateStrategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
+  podAntiAffinity:
+    preferredDuringSchedulingIgnoredDuringExecution: []
+    requiredDuringSchedulingIgnoredDuringExecution:
+      - labelSelector:
+          matchExpressions:
+            - key: app.kubernetes.io/component
+              operator: In
+              values:
+                - admission-controller
+        topologyKey: kubernetes.io/hostname
+  podDisruptionBudget:
+    enabled: true
+    minAvailable: 2
+
+backgroundController:
+  replicas: 1
+
+cleanupController:
+  replicas: 1
+
+reportsController:
+  replicas: 1
+
+crds:
+  install: true
