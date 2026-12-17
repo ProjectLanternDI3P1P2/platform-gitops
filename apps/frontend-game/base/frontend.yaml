@@ -23,6 +23,12 @@ metadata:
     app.kubernetes.io/name: frontend-game
 spec:
   # replicas : piloté par l'HPA (hpa.yaml), minimum 2.
+  # US-01 T01.6 : une mise à jour ne retire un pod qu'une fois son remplaçant prêt.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
   selector:
     matchLabels:
       app.kubernetes.io/name: frontend-game
@@ -35,10 +41,15 @@ spec:
         - name: harbor-pull
       nodeSelector:
         node-role.kubernetes.io/worker: worker
+      # US-01 T01.6 : pods obligatoirement sur des workers différents
+      # (explications dans apps/_bases/dotnet-api/api.yaml).
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
-          whenUnsatisfiable: ScheduleAnyway
+          whenUnsatisfiable: DoNotSchedule
+          nodeTaintsPolicy: Honor
+          matchLabelKeys:
+            - pod-template-hash
           labelSelector:
             matchLabels:
               app.kubernetes.io/name: frontend-game

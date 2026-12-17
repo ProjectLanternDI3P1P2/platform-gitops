@@ -21,6 +21,12 @@ spec:
   # 2 pods minimum, sur 2 workers différents (US-10 T10.07) :
   # la perte d'un worker ou d'un hôte Proxmox ne coupe pas le service.
   # replicas : piloté par l'HPA (hpa.yaml), minimum 2.
+  # US-01 T01.6 : une mise à jour ne retire un pod qu'une fois son remplaçant prêt.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
   selector:
     matchLabels:
       app.kubernetes.io/name: api
@@ -33,12 +39,19 @@ spec:
         - name: harbor-pull
       nodeSelector:
         node-role.kubernetes.io/worker: worker
-      # Répartit les pods sur des workers différents (même règle que player-api et frontend-game).
-      # ScheduleAnyway : si un worker est hors service, les pods démarrent quand même sur les autres.
+      # US-01 T01.6 : les pods sont obligatoirement sur des workers différents
+      # (même règle que player-api, frontend-game, frontend-public et Keycloak).
+      # DoNotSchedule : jamais deux pods sur un worker tant qu'un autre worker en a moins.
+      # nodeTaintsPolicy Honor : un worker hors service (taint unreachable/not-ready) ne compte
+      # plus, les pods remplaçants se répartissent sur les workers restants.
+      # matchLabelKeys pod-template-hash : pendant un déploiement, seule la nouvelle version compte.
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
-          whenUnsatisfiable: ScheduleAnyway
+          whenUnsatisfiable: DoNotSchedule
+          nodeTaintsPolicy: Honor
+          matchLabelKeys:
+            - pod-template-hash
           labelSelector:
             matchLabels:
               app.kubernetes.io/name: api

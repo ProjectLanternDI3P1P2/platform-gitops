@@ -782,3 +782,47 @@ US-01 is considered complete when:
 **Final objective:**
 
 The player should be able to continue playing even if one Kubernetes worker becomes unavailable, without requiring a manual restart of the game services.
+
+---
+
+# 29. Implementation status (branch `feature/US-01-high-availability`)
+
+There is no `prod` namespace: production is the `k3s` overlay of each service, one namespace per service
+(`combat`, `dungeon`, `leaderboard`, `rewards`, `player`, `frontend-game`, `frontend-public`, `keycloak`).
+The cluster has three workers (`kube-worker-01`, `02`, `04`).
+
+| Service | Min. pods | Spread on workers | PDB | Startup / readiness / liveness | Harbor image (digest) |
+| --- | --- | --- | --- | --- | --- |
+| combat-api, dungeon-api, leaderboard-api, rewards-api | 2 (HPA, max 4) | `DoNotSchedule` | `minAvailable: 1` | `/health/live`, `/health/ready` | yes |
+| player-api | 2 (HPA, max 4) | `DoNotSchedule` | `minAvailable: 1` | `/health/live`, `/health/ready` | yes |
+| frontend-game, frontend-public | 2 (HPA, max 4) | `DoNotSchedule` | `minAvailable: 1` | `/healthz` | yes |
+| keycloak | 2 | `DoNotSchedule` | `minAvailable: 1` (new) | `/health/started`, `/health/ready`, `/health/live` | yes |
+
+What changed for T01.6:
+
+- `whenUnsatisfiable: ScheduleAnyway` became `DoNotSchedule`: two pods of a service are never placed on the same
+  worker while another worker has fewer. With `ScheduleAnyway` the scheduler could still put both pods on one worker.
+- `nodeTaintsPolicy: Honor`: a worker that is down (taint `node.kubernetes.io/unreachable` or `not-ready`) no longer
+  counts, so replacement pods are spread over the two remaining workers instead of staying Pending.
+- `matchLabelKeys: [pod-template-hash]`: during a rollout only the pods of the new version are counted.
+- `strategy.rollingUpdate` `maxSurge: 1`, `maxUnavailable: 0`: a pod is removed only once its replacement is ready.
+- Keycloak (login for every player) gets the same spread rule and a PodDisruptionBudget.
+
+T01.7: every Deployment already had the three probes, nothing was missing in the manifests.
+T01.5: every service image is built by the CD of its repository and pushed to Harbor (`10.4.111.200:18443/lantern/...`),
+pinned by tag and digest in the overlays. The unused Docker Hub patch of the player overlay was removed.
+
+Quick check of the rendered configuration (repeat for each overlay):
+
+```bash
+kubectl kustomize apps/combat/overlays/k3s | grep -A6 topologySpreadConstraints
+```
+
+Remaining limits, outside this repository change:
+
+- The `/health/live` and `/health/ready` endpoints of the .NET APIs register no check (`AddHealthChecks()` alone):
+  readiness says the process answers, not that PostgreSQL or RabbitMQ are reachable. Adding dependency checks to
+  readiness is a change in each backend repository.
+- RabbitMQ, Redis and MongoDB run one instance each (`replicas: 1`): losing the worker that hosts them degrades the game
+  until Kubernetes restarts them elsewhere. PostgreSQL (CloudNativePG, 3 instances) and Traefik (3 pods) survive a worker loss.
+- The worker failure test (section 23) must be run on the cluster after Argo CD sync and its results recorded.

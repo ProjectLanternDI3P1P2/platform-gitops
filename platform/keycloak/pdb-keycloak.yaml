@@ -1,0 +1,14 @@
+# US-01 T01.6 : pendant une maintenance (drain d'un worker, mise à jour du cluster), garde au moins
+# 1 pod Keycloak en service, sinon plus aucun joueur ne peut se connecter.
+# Ne protège pas d'une panne : c'est le rôle des 2 replicas répartis sur 2 workers.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: keycloak
+  labels:
+    app: keycloak
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: keycloak

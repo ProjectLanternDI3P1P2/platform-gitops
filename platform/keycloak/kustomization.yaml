@@ -3,5 +3,6 @@ kind: Kustomization
 namespace: keycloak
 resources:
   - deployment-keycloak.yaml
+  - pdb-keycloak.yaml
   - service-keycloak.yaml
   - ingress-keycloak.yaml
