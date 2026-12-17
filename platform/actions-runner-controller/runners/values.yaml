@@ -162,7 +162,7 @@ template:
           cpu: "2"
           memory: 4Gi
         requests:
-          cpu: 500m
+          cpu: 250m
           memory: 1Gi
       restartPolicy: Always
       securityContext:
