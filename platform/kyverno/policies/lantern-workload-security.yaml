@@ -1,3 +1,99 @@
+# US-07 / T987 — staged workload hardening, AUDIT ONLY
+# Scope: the same eight namespaces as restrict-lantern-image-registries.
+# Infrastructure namespaces intentionally excluded from this first rollout.
+# Review policy reports and validate CEL/autogen on installed Kyverno before Deny.
+# Image registry/signature/provenance policies remain in verify-lantern-images.yaml.
+# Resource limits: regular/init containers only; ephemeral containers cannot declare limits.
+# Label convention: transitional acceptance of app.kubernetes.io/name or app; confirm with team.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: lantern-disallow-privileged
+  annotations:
+    policies.kyverno.io/category: Workload security
+    policies.kyverno.io/severity: critical
+spec:
+  validationActions:
+    - Audit
+    - Warn
+  failurePolicy: Ignore
+  evaluation:
+    admission:
+      enabled: true
+    background:
+      enabled: true
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: In
+          values:
+            - combat
+            - dungeon
+            - frontend-game
+            - frontend-public
+            - leaderboard
+            - player
+            - rewards
+            - admission-test
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  autogen:
+    podControllers:
+      controllers:
+        - deployments
+        - statefulsets
+        - daemonsets
+        - jobs
+        - cronjobs
+  variables:
+    - name: allContainers
+      expression: >-
+        object.spec.containers +
+        (has(object.spec.initContainers) ? object.spec.initContainers : []) +
+        (has(object.spec.ephemeralContainers) ? object.spec.ephemeralContainers : [])
+  validations:
+    - expression: >-
+        variables.allContainers.all(c, !c.?securityContext.?privileged.orValue(false))
+      message: Privileged containers are forbidden.
+
+---
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: lantern-require-non-root
+  annotations:
+    policies.kyverno.io/category: Workload security
+    policies.kyverno.io/severity: critical
+spec:
+  validationActions:
+    - Audit
+    - Warn
+  failurePolicy: Ignore
+  evaluation:
+    admission:
+      enabled: true
+    background:
+      enabled: true
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: In
+          values:
+            - combat
+            - dungeon
+            - frontend-game
+            - frontend-public
+            - leaderboard
+            - player
+            - rewards
+            - admission-test
+    resourceRules:
+      - apiGroups: [""]
         apiVersions: ["v1"]
         operations: [CREATE, UPDATE]
         resources: [pods]
@@ -190,3 +286,287 @@ metadata:
   name: lantern-require-resource-limits
   annotations:
     policies.kyverno.io/category: Workload security
+    policies.kyverno.io/severity: high
+spec:
+  validationActions:
+    - Audit
+    - Warn
+  failurePolicy: Ignore
+  evaluation:
+    admission:
+      enabled: true
+    background:
+      enabled: true
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: In
+          values:
+            - combat
+            - dungeon
+            - frontend-game
+            - frontend-public
+            - leaderboard
+            - player
+            - rewards
+            - admission-test
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  autogen:
+    podControllers:
+      controllers:
+        - deployments
+        - statefulsets
+        - daemonsets
+        - jobs
+        - cronjobs
+  variables:
+    - name: regularContainers
+      expression: >-
+        object.spec.containers +
+        (has(object.spec.initContainers) ? object.spec.initContainers : [])
+  validations:
+    - expression: >-
+        variables.regularContainers.all(c,
+          has(c.resources) &&
+          has(c.resources.limits) &&
+          'cpu' in c.resources.limits &&
+          'memory' in c.resources.limits
+        )
+      message: Regular and init containers must declare CPU and memory limits.
+
+---
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: lantern-disallow-latest-tag
+  annotations:
+    policies.kyverno.io/category: Workload security
+    policies.kyverno.io/severity: high
+spec:
+  validationActions:
+    - Audit
+    - Warn
+  failurePolicy: Ignore
+  evaluation:
+    admission:
+      enabled: true
+    background:
+      enabled: true
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: In
+          values:
+            - combat
+            - dungeon
+            - frontend-game
+            - frontend-public
+            - leaderboard
+            - player
+            - rewards
+            - admission-test
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  autogen:
+    podControllers:
+      controllers:
+        - deployments
+        - statefulsets
+        - daemonsets
+        - jobs
+        - cronjobs
+  variables:
+    - name: allContainers
+      expression: >-
+        object.spec.containers +
+        (has(object.spec.initContainers) ? object.spec.initContainers : []) +
+        (has(object.spec.ephemeralContainers) ? object.spec.ephemeralContainers : [])
+  validations:
+    - expression: >-
+        variables.allContainers.all(c,
+          !c.image.matches('(^|/)[^/:@]+:latest(@|$)') &&
+          (c.image.contains('@sha256:') ||
+           c.image.matches('(^|/)[^/:@]+:[^/:@]+$'))
+        )
+      message: Images must use an explicit non-latest tag or SHA-256 digest; latest is forbidden.
+
+---
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: lantern-require-seccomp
+  annotations:
+    policies.kyverno.io/category: Workload security
+    policies.kyverno.io/severity: high
+spec:
+  validationActions:
+    - Audit
+    - Warn
+  failurePolicy: Ignore
+  evaluation:
+    admission:
+      enabled: true
+    background:
+      enabled: true
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: In
+          values:
+            - combat
+            - dungeon
+            - frontend-game
+            - frontend-public
+            - leaderboard
+            - player
+            - rewards
+            - admission-test
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  autogen:
+    podControllers:
+      controllers:
+        - deployments
+        - statefulsets
+        - daemonsets
+        - jobs
+        - cronjobs
+  variables:
+    - name: allContainers
+      expression: >-
+        object.spec.containers +
+        (has(object.spec.initContainers) ? object.spec.initContainers : []) +
+        (has(object.spec.ephemeralContainers) ? object.spec.ephemeralContainers : [])
+  validations:
+    - expression: >-
+        variables.allContainers.all(c,
+          c.?securityContext.?seccompProfile.?type.orValue(
+            object.spec.?securityContext.?seccompProfile.?type.orValue('Unconfined')
+          ) in ['RuntimeDefault', 'Localhost']
+        )
+      message: Containers must use RuntimeDefault or Localhost seccomp.
+
+---
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: lantern-require-readonly-rootfs
+  annotations:
+    policies.kyverno.io/category: Workload security
+    policies.kyverno.io/severity: high
+spec:
+  validationActions:
+    - Audit
+    - Warn
+  failurePolicy: Ignore
+  evaluation:
+    admission:
+      enabled: true
+    background:
+      enabled: true
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: In
+          values:
+            - combat
+            - dungeon
+            - frontend-game
+            - frontend-public
+            - leaderboard
+            - player
+            - rewards
+            - admission-test
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  autogen:
+    podControllers:
+      controllers:
+        - deployments
+        - statefulsets
+        - daemonsets
+        - jobs
+        - cronjobs
+  variables:
+    - name: allContainers
+      expression: >-
+        object.spec.containers +
+        (has(object.spec.initContainers) ? object.spec.initContainers : []) +
+        (has(object.spec.ephemeralContainers) ? object.spec.ephemeralContainers : [])
+  validations:
+    - expression: >-
+        variables.allContainers.all(c, c.?securityContext.?readOnlyRootFilesystem.orValue(false))
+      message: Containers must set readOnlyRootFilesystem to true.
+
+---
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: lantern-require-application-label
+  annotations:
+    policies.kyverno.io/category: Workload security
+    policies.kyverno.io/severity: medium
+spec:
+  validationActions:
+    - Audit
+    - Warn
+  failurePolicy: Ignore
+  evaluation:
+    admission:
+      enabled: true
+    background:
+      enabled: true
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: In
+          values:
+            - combat
+            - dungeon
+            - frontend-game
+            - frontend-public
+            - leaderboard
+            - player
+            - rewards
+            - admission-test
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  autogen:
+    podControllers:
+      controllers:
+        - deployments
+        - statefulsets
+        - daemonsets
+        - jobs
+        - cronjobs
+  validations:
+    - expression: >-
+        has(object.metadata.labels) &&
+        (
+          ('app.kubernetes.io/name' in object.metadata.labels &&
+           size(object.metadata.labels['app.kubernetes.io/name']) > 0) ||
+          ('app' in object.metadata.labels &&
+           size(object.metadata.labels['app']) > 0)
+        )
+      message: A non-empty app.kubernetes.io/name or app label is required.

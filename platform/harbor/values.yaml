@@ -52,6 +52,18 @@ expose:
   type: nodePort
 externalURL: https://10.4.111.200:18443
 nginx:
+  replicas: 2
+  affinity:
+    podAntiAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 100
+          podAffinityTerm:
+            labelSelector:
+              matchLabels:
+                app: harbor
+                component: nginx
+                release: harbor
+            topologyKey: kubernetes.io/hostname
   nodeSelector:
     node-role.kubernetes.io/worker: worker
 jobservice:
