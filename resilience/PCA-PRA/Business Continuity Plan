@@ -74,12 +74,12 @@ Ce document réunit le PCA du jeu, rédigé du point de vue du RSSI. Il sert de 
 
 ## 3. Objectifs de continuité
 
-| **Parcours** | **RTO** | **RPO** |
+| **Parcours**                                                | **RTO** | **RPO** 
 
-| Parcours critique (connexion, combat, donjon, progression)  | 4 h  | 5 à 15 min |
-| Fonctions différées (récompenses, classement)               | 8 h  | 15 min à 1 h |
-| Outils d'exploitation (Harbor, Argo CD, Vault, supervision) | 8 h  | 24 h, configuration dans Git |
-| Site public                                                 | 24 h | n/a |
+| Parcours critique (connexion, combat, donjon, progression)  |  4 h    | 5 à 15 min 
+| Fonctions différées (récompenses, classement)               |  8 h    | 15 min à 1 h 
+| Outils d'exploitation (Harbor, Argo CD, Vault, supervision) |  8 h    | 24 h, configuration dans Git 
+| Site public                                                 |  24 h   | n/a 
 
 ## 4. Risques prioritaires
 
@@ -152,52 +152,52 @@ Légende des responsables : **Infra** (Proxmox, réseau, K3s), **Plateforme** (o
 
 ### 3.2 Infrastructure
 
-| **ID** | **Composant**   | **Hôte / VM**       | **Rôle**                            | **Dépend de**                   | **Utilisé par**             | **Responsable** |
+| **ID** | **Composant**   | **Hôte / VM**       | **Rôle**                            | **Dépend de**                   | **Utilisé par**             | **Responsable** 
 
-| INF-01 | pve-diiage      | Serveur physique    | Hyperviseur                         | EXT-01                          | VM hébergées                | Infra |
-| INF-02 | pve1            | Serveur physique    | Hyperviseur                         | EXT-01                          | VM hébergées                | Infra |
-| INF-03 | pve2            | Serveur physique    | Hyperviseur                         | EXT-01                          | VM hébergées                | Infra |
-| INF-04 | pve-backup      | Serveur physique    | Stockage des sauvegardes            | EXT-01                          | Tous les composants         | Infra |
-| INF-05 | pfSense01       | VM sur pve-diiage   | Pare-feu, routeur, NAT, CARP MASTER | INF-01/02/03, EXT-01            | Tout le trafic              | Infra |
-| INF-06 | pfSense02       | VM sur pve1         | Pare-feu, CARP BACKUP               | INF-01/02/03, EXT-01            | Tout le trafic              | Infra |
-| INF-07 | K3s masters (×3)| kube-master-01 à 03 | Plan de contrôle, etcd embarqué     | INF-01/02/03, INF-05/06         | PLT-*, APP-*                | Infra |
-| INF-08 | Keepalived VIP  | Sur les 3 masters   | IP virtuelle de l'API server        | INF-07                          | kubectl, Arg                | Infra |
-| INF-09 | K3s workers (×3)| kube-worker-01 à 03 | Exécution des pods                  | INF-01/02/03, INF-05/06, INF-08 | PLT-*, APP-*                | Infra |
-| INF-10 | Longhorn        | Sur les workers     | Stockage bloc répliqué              | INF-09                          | PLT-02/05/06/07/08/09, SUP- | Infra |
+| INF-01 | pve-diiage      | Serveur physique    | Hyperviseur                         | EXT-01                          | VM hébergées                | Infra 
+| INF-02 | pve1            | Serveur physique    | Hyperviseur                         | EXT-01                          | VM hébergées                | Infra 
+| INF-03 | pve2            | Serveur physique    | Hyperviseur                         | EXT-01                          | VM hébergées                | Infra 
+| INF-04 | pve-backup      | Serveur physique    | Stockage des sauvegardes            | EXT-01                          | Tous les composants         | Infra 
+| INF-05 | pfSense01       | VM sur pve-diiage   | Pare-feu, routeur, NAT, CARP MASTER | INF-01/02/03, EXT-01            | Tout le trafic              | Infra 
+| INF-06 | pfSense02       | VM sur pve1         | Pare-feu, CARP BACKUP               | INF-01/02/03, EXT-01            | Tout le trafic              | Infra 
+| INF-07 | K3s masters (×3)| kube-master-01 à 03 | Plan de contrôle, etcd embarqué     | INF-01/02/03, INF-05/06         | PLT-*, APP-*                | Infra 
+| INF-08 | Keepalived VIP  | Sur les 3 masters   | IP virtuelle de l'API server        | INF-07                          | kubectl, Arg                | Infra 
+| INF-09 | K3s workers (×3)| kube-worker-01 à 03 | Exécution des pods                  | INF-01/02/03, INF-05/06, INF-08 | PLT-*, APP-*                | Infra 
+| INF-10 | Longhorn        | Sur les workers     | Stockage bloc répliqué              | INF-09                          | PLT-02/05/06/07/08/09, SUP- | Infra 
 
 ### 3.3 Plateforme
 
-| **ID** | **Composant** | **Hôte / VM**            | **Rôle**                      | **Dépend de**          | **Utilisé par**                     | **Responsable** |
+| **ID** | **Composant** | **Hôte / VM**            | **Rôle**                      | **Dépend de**          | **Utilisé par**                     | **Responsable** 
 
-| PLT-01 | Argo CD       | Pods, ns argocd          | Déploiement GitOps            | INF-09, INF-08, EXT-03 | Équipes Dev, Plateforme             | Plateforme |
-| PLT-02 | Harbor        | Pods, ns harbor          | Registre d'images privé       | INF-10, PLT-03         | INF-09 (pull d'images), CI          | Plateforme |
-| PLT-03 | Traefik       | 3 pods, un par worker    | Ingress, TLS                  | INF-09, EXT-02         | APP-06, APP-07, PLT-04, PLT-02, API | Plateforme |
-| PLT-04 | Keycloak      | Pods, ns keycloak        | Authentification des joueurs  | PLT-05, PLT-03         | APP-01 à 06                         | Sécu       |
-| PLT-05 | Keycloak DB   | Cluster PostgreSQL dédié | Base de Keycloak              | PLT-06 , INF-10        | PLT-04                              | Données    |
-| PLT-06 | CloudNativePG | Pods, ns db              | PostgreSQL du jeu, failover   | INF-10, INF-09         | APP-01, 02, 04, 05 (?)              | Données    |
-| PLT-07 | MongoDB       | Pods, ns db              | Base documentaire             | INF-10                 | APP-02, 03                          | Données    |
-| PLT-08 | RabbitMQ      | Pods, ns messaging       | Bus d'événements              | INF-10                 | APP-02, 04, 05                      | Données    |
-| PLT-09 | Vault         | Pods, ns vault           | Coffre des secrets            | INF-10                 | PLT-*, APP-* (au déploiement)       | Sécu       |
+| PLT-01 | Argo CD       | Pods, ns argocd          | Déploiement GitOps            | INF-09, INF-08, EXT-03 | Équipes Dev, Plateforme             | Plateforme 
+| PLT-02 | Harbor        | Pods, ns harbor          | Registre d'images privé       | INF-10, PLT-03         | INF-09 (pull d'images), CI          | Plateforme 
+| PLT-03 | Traefik       | 3 pods, un par worker    | Ingress, TLS                  | INF-09, EXT-02         | APP-06, APP-07, PLT-04, PLT-02, API | Plateforme 
+| PLT-04 | Keycloak      | Pods, ns keycloak        | Authentification des joueurs  | PLT-05, PLT-03         | APP-01 à 06                         | Sécu       
+| PLT-05 | Keycloak DB   | Cluster PostgreSQL dédié | Base de Keycloak              | PLT-06 , INF-10        | PLT-04                              | Données    
+| PLT-06 | CloudNativePG | Pods, ns db              | PostgreSQL du jeu, failover   | INF-10, INF-09         | APP-01, 02, 04, 05 (?)              | Données    
+| PLT-07 | MongoDB       | Pods, ns db              | Base documentaire             | INF-10                 | APP-02, 03                          | Données    
+| PLT-08 | RabbitMQ      | Pods, ns messaging       | Bus d'événements              | INF-10                 | APP-02, 04, 05                      | Données    
+| PLT-09 | Vault         | Pods, ns vault           | Coffre des secrets            | INF-10                 | PLT-*, APP-* (au déploiement)       | Sécu       
 
 ### 3.4 Applications
 
-| **ID** | **Composant**   | **Hôte / VM** | **Rôle**                 | **Dépend de**               | **Utilisé par** | **Responsable** |
+| **ID** | **Composant**   | **Hôte / VM** | **Rôle**                 | **Dépend de**               | **Utilisé par** | **Responsable** 
 
-| APP-01 | player          | Pods | Profil et progression des joueurs | PLT-06, PLT-04, PLT-03      | APP-06          | Dev |
-| APP-02 | combat          | Pods | Résolution des combats            | PLT-06/07, PLT-08, PLT-04   | APP-06          | Dev |
-| APP-03 | dungeon         | Pods | Génération et état des donjons    | PLT-07 (ou 06), PLT-04      | APP-06          | Dev |
-| APP-04 | rewards         | Pods | Attribution des récompenses       | PLT-06, PLT-08              | APP-06          | Dev |
-| APP-05 | leaderboard     | Pods | Classement                        | PLT-08, PLT-06 ou 07        | APP-06, APP-07  | Dev |
-| APP-06 | frontend-game   | Pods | Interface du jeu                  | APP-01 à 05, PLT-04, PLT-03 | Joueurs         | Dev |
-| APP-07 | frontend-public | Pods | Site public, vitrine              | PLT-03, APP-05 (classement) | Public          | Dev |
+| APP-01 | player          | Pods | Profil et progression des joueurs | PLT-06, PLT-04, PLT-03      | APP-06          | Dev 
+| APP-02 | combat          | Pods | Résolution des combats            | PLT-06/07, PLT-08, PLT-04   | APP-06          | Dev 
+| APP-03 | dungeon         | Pods | Génération et état des donjons    | PLT-07 (ou 06), PLT-04      | APP-06          | Dev 
+| APP-04 | rewards         | Pods | Attribution des récompenses       | PLT-06, PLT-08              | APP-06          | Dev 
+| APP-05 | leaderboard     | Pods | Classement                        | PLT-08, PLT-06 ou 07        | APP-06, APP-07  | Dev 
+| APP-06 | frontend-game   | Pods | Interface du jeu                  | APP-01 à 05, PLT-04, PLT-03 | Joueurs         | Dev 
+| APP-07 | frontend-public | Pods | Site public, vitrine              | PLT-03, APP-05 (classement) | Public          | Dev 
 
 ### 3.5 Supervision et sécurité
 
-| **ID** | **Composant**          | **Hôte / VM**                                    | **Rôle**                               | **Dépend de**                  | **Utilisé par** | **Responsable** |
+| **ID** | **Composant**          | **Hôte / VM**                                    | **Rôle**                               | **Dépend de**                  | **Utilisé par** | **Responsable** 
 
-| SUP-01 | Zabbix                 | VM dédiée                                        | Supervision infra et alertes           | INF-02                         | Équipe Logging  | RT Logging  |
-| SUP-02 | Loki / Grafana / Alloy | VM Grafana dédiée, conteneurs loki et pods alloy | Logs, tableaux de bord, alertes        | INF-01,INF-02,INF-03, INF-10   | Équipe Logging  | RT Logging  |
-| SUP-03 | Wazuh                  | VM dédiée et agents                              | SIEM, détection d'intrusion, intégrité | INF-0x, EXT-01                 | Équipe Sécurité | RT Sécurité |
+| SUP-01 | Zabbix                 | VM dédiée                                        | Supervision infra et alertes           | INF-02                         | Équipe Logging  | RT Logging  
+| SUP-02 | Loki / Grafana / Alloy | VM Grafana dédiée, conteneurs loki et pods alloy | Logs, tableaux de bord, alertes        | INF-01,INF-02,INF-03, INF-10   | Équipe Logging  | RT Logging  
+| SUP-03 | Wazuh                  | VM dédiée et agents                              | SIEM, détection d'intrusion, intégrité | INF-0x, EXT-01                 | Équipe Sécurité | RT Sécurité 
 
 ## 4. Chaîne de démarrage
 
@@ -245,50 +245,50 @@ Points d'attention :
 
 **Objectif global du jeu** : indisponibilité maximale de **4 h** pour le parcours joueur critique (connexion, jouer un combat, voir sa progression), à confirmer avec le Product Owner.
 
-| **ID** | **Composant**          | **Criticité** | **RTO** | **RPO**              | **RTO min. imposé par dépendances dures**    | **Cohérent**| **Remarque** |
+| **ID** | **Composant**          | **Criticité** | **RTO** | **RPO**              | **RTO min. imposé par dépendances dures**    | **Cohérent**| **Remarque** 
 
-| EXT-01 | Réseau DIIAGE          | Critique      | Subi | n/a                     | n/a                                          | n/a         | Aucune maîtrise. Plan B à étudier (5G) |
-| EXT-02 | DNS                    | Critique      | Subi | n/a                     | n/a                                          | n/a         | Éviter le TTL trop long |
-| EXT-03 | GitHub                 | Secondaire    | Subi | n/a                     | n/a                                          | n/a         | Le jeu tourne sans, on ne peut plus déployer |
-| EXT-04 | Docker Hub             | Secondaire    | Subi | n/a                     | n/a                                          | n/a         | Limites de pull à surveiller |
-| INF-01/02/03 | Hôtes Proxmox    | Critique      | 2 h  | 24 h (config et VM)     | n/a (hors EXT)                               | Oui         | Le service continue via redondance (S1) |
-| INF-04 | pve-backup             | Important     | 8 h  | 24 h                    | n/a                                          | Oui         | Sans lui, plus de filet de sécurité |
-| INF-05/06 | pfSense             | Critique      | 2 h  | 0 (config synchronisée) | 2 h (Proxmox)                                | Oui         | Bascule CARP visée en moins d'une minute |
-| INF-07 | K3s masters            | Critique      | 2 h  | 6 h (snapshots etcd)    | 2 h (Proxmox, pfSense)                       | Oui         | Quorum 2 sur 3 requis |
-| INF-08 | Keepalived VIP         | Critique      | 2 h  | n/a                     | 2 h (masters)                                | Oui         | Bascule automatique visée en moins de 10 s |
-| INF-09 | K3s workers            | Critique      | 2 h  | n/a (stateless)         | 2 h (Proxmox, VIP)                           | Oui         |  |
-| INF-10 | Longhorn               | Critique      | 4 h  | 24 h (backups           | 2 h (workers)                                | Oui         | Les bases ont leurs propres sauvegardes |
-| PLT-06 | CloudNativePG (jeu)    | Critique      | 4 h  | 5 min (WAL archivés)    | 4 h (Longhorn)                               | Oui         | RPO 0 sur failover avec réplique synchrone (?) |
-| PLT-05 | Keycloak DB            | Critique      | 4 h  | 15 min                  | 4 h (Longhorn)                               | Oui         |  |
-| PLT-07 | MongoDB                | Critique      | 4 h  | 4 h                     | 4 h (Longhorn)                               | Oui         |  |
-| PLT-08 | RabbitMQ               | Important     | 8 h  | 15 min                  | 4 h (Longhorn)                               | Oui         | Messages transitoires perdus : accepté |
-| PLT-09 | Vault                  | Important     | 8 h  | 24 h                    | 4 h (Longhorn)                               | Oui         | Dépendance molle des apps (secrets K8s déjà injectés) |
-| PLT-04 | Keycloak               | Critique      | 4 h  | 15 min (via DB)         | 4 h (PLT-05, Traefik)                        | Oui         | Sans lui, aucune connexion |
-| PLT-03 | Traefik                | Critique      | 4 h  | n/a                     | 2 h (workers)                                | Oui         | 3 réplicas |
-| PLT-02 | Harbor                 | Important     | 8 h  | 24 h                    | 4 h (Longhorn)                               | Oui         | Bloque tout nouveau pull d'image |
-| PLT-01 | Argo CD                | Secondaire    | 8 h  | 0 (config dans Git)     | 2 h (workers)                                | Oui         | Indispensable pour reconstruire en cas de PRA |
-| APP-01 | player                 | Critique      | 4 h  | via PLT-06              | 4 h (PLT-06, PLT-04)                         | Oui         |  |
-| APP-02 | combat                 | Critique      | 4 h  | via PLT-06/07           | 4 h                                          | Oui         |  |
-| APP-03 | dungeon                | Critique      | 4 h  | via PLT-07              | 4 h                                          | Oui         |  |
-| APP-04 | rewards                | Important     | 8 h  | via PLT-06              | 4 h                                          | Oui         | Récompenses différées, pas perdues |
-| APP-05 | leaderboard            | Important     | 8 h  | 1 h (reconstructible)   | 4 h                                          | Oui         |  |
-| APP-06 | frontend-game          | Critique      | 4 h  | n/a                     | 4 h (dépendances dures APP-01/02/03, PLT-04) | Oui         | Dépendance molle sur APP-04/05 |
-| APP-07 | frontend-public        | Secondaire    | 24 h | n/a                     | 4 h (Traefik)                                | Oui         |  |
-| SUP-01 | Zabbix                 | Secondaire    | 4 h  | 24 h                    | 2 h (Proxmox)                                | Oui         | Voulu court : sans lui on ne détecte plus |
-| SUP-02 | Loki / Grafana / Alloy | Secondaire    | 8 h  | 24 h (logs)             | 4 h (Longhorn)                               | Oui         |  |
-| SUP-03 | Wazuh                  | Secondaire    | 8 h  | 24 h                    | 2 h (Proxmox)                                | Oui         | Sa perte aveugle la détection d'intrusion |
+| EXT-01 | Réseau DIIAGE          | Critique      | Subi | n/a                     | n/a                                          | n/a         | Aucune maîtrise. Plan B à étudier (5G) 
+| EXT-02 | DNS                    | Critique      | Subi | n/a                     | n/a                                          | n/a         | Éviter le TTL trop long 
+| EXT-03 | GitHub                 | Secondaire    | Subi | n/a                     | n/a                                          | n/a         | Le jeu tourne sans, on ne peut plus déployer 
+| EXT-04 | Docker Hub             | Secondaire    | Subi | n/a                     | n/a                                          | n/a         | Limites de pull à surveiller 
+| INF-01/02/03 | Hôtes Proxmox    | Critique      | 2 h  | 24 h (config et VM)     | n/a (hors EXT)                               | Oui         | Le service continue via redondance (S1) 
+| INF-04 | pve-backup             | Important     | 8 h  | 24 h                    | n/a                                          | Oui         | Sans lui, plus de filet de sécurité 
+| INF-05/06 | pfSense             | Critique      | 2 h  | 0 (config synchronisée) | 2 h (Proxmox)                                | Oui         | Bascule CARP visée en moins d'une minute 
+| INF-07 | K3s masters            | Critique      | 2 h  | 6 h (snapshots etcd)    | 2 h (Proxmox, pfSense)                       | Oui         | Quorum 2 sur 3 requis 
+| INF-08 | Keepalived VIP         | Critique      | 2 h  | n/a                     | 2 h (masters)                                | Oui         | Bascule automatique visée en moins de 10 s 
+| INF-09 | K3s workers            | Critique      | 2 h  | n/a (stateless)         | 2 h (Proxmox, VIP)                           | Oui         |  
+| INF-10 | Longhorn               | Critique      | 4 h  | 24 h (backups           | 2 h (workers)                                | Oui         | Les bases ont leurs propres sauvegardes 
+| PLT-06 | CloudNativePG (jeu)    | Critique      | 4 h  | 5 min (WAL archivés)    | 4 h (Longhorn)                               | Oui         | RPO 0 sur failover avec réplique synchrone (?) 
+| PLT-05 | Keycloak DB            | Critique      | 4 h  | 15 min                  | 4 h (Longhorn)                               | Oui         |  
+| PLT-07 | MongoDB                | Critique      | 4 h  | 4 h                     | 4 h (Longhorn)                               | Oui         | 
+| PLT-08 | RabbitMQ               | Important     | 8 h  | 15 min                  | 4 h (Longhorn)                               | Oui         | Messages transitoires perdus : accepté 
+| PLT-09 | Vault                  | Important     | 8 h  | 24 h                    | 4 h (Longhorn)                               | Oui         | Dépendance molle des apps (secrets K8s déjà injectés) 
+| PLT-04 | Keycloak               | Critique      | 4 h  | 15 min (via DB)         | 4 h (PLT-05, Traefik)                        | Oui         | Sans lui, aucune connexion 
+| PLT-03 | Traefik                | Critique      | 4 h  | n/a                     | 2 h (workers)                                | Oui         | 3 réplicas 
+| PLT-02 | Harbor                 | Important     | 8 h  | 24 h                    | 4 h (Longhorn)                               | Oui         | Bloque tout nouveau pull d'image 
+| PLT-01 | Argo CD                | Secondaire    | 8 h  | 0 (config dans Git)     | 2 h (workers)                                | Oui         | Indispensable pour reconstruire en cas de PRA 
+| APP-01 | player                 | Critique      | 4 h  | via PLT-06              | 4 h (PLT-06, PLT-04)                         | Oui         |  
+| APP-02 | combat                 | Critique      | 4 h  | via PLT-06/07           | 4 h                                          | Oui         |  
+| APP-03 | dungeon                | Critique      | 4 h  | via PLT-07              | 4 h                                          | Oui         |  
+| APP-04 | rewards                | Important     | 8 h  | via PLT-06              | 4 h                                          | Oui         | Récompenses différées, pas perdues 
+| APP-05 | leaderboard            | Important     | 8 h  | 1 h (reconstructible)   | 4 h                                          | Oui         | 
+| APP-06 | frontend-game          | Critique      | 4 h  | n/a                     | 4 h (dépendances dures APP-01/02/03, PLT-04) | Oui         | Dépendance molle sur APP-04/05 
+| APP-07 | frontend-public        | Secondaire    | 24 h | n/a                     | 4 h (Traefik)                                | Oui         |  
+| SUP-01 | Zabbix                 | Secondaire    | 4 h  | 24 h                    | 2 h (Proxmox)                                | Oui         | Voulu court : sans lui on ne détecte plus 
+| SUP-02 | Loki / Grafana / Alloy | Secondaire    | 8 h  | 24 h (logs)             | 4 h (Longhorn)                               | Oui         |  
+| SUP-03 | Wazuh                  | Secondaire    | 8 h  | 24 h                    | 2 h (Proxmox)                                | Oui         | Sa perte aveugle la détection d'intrusion 
 
 **Lecture**: le parcours critique (connexion, combat, donjon, progression) est restauré en **4 h au plus**. Récompenses et classement peuvent être différés jusqu'à **8 h**. Le site public peut attendre **24 h**.
 
 ## 6. Écarts identifiés (à traiter par l'équipe)
 
-| **\#** | **Écart**                                                                       | **Action proposée**                                                                             | **Responsable** |
+| **\#** | **Écart**                                                                       | **Action proposée**                                                                             | **Responsable** 
 
-| E1 | RPO 5 min sur PostgreSQL exige l'archivage WAL vers un stockage **hors du cluster** | Vérifier que le barmanObjectStore (ou équivalent) pointe vers pve-backup ou un stockage externe | Données |
-| E2 | Les sauvegardes sont sur un site unique                                             | Copie hors site (chiffrée) au moins hebdomadaire, voir S10                                      | Infra |
-| E3 | Secrets créés à la main, absents de Git                                             | Les inventorier, puis les intégrer à Vault ou à des SealedSecrets                               | Sécu |
-| E4 | Ordre de démarrage des VM sur Proxmox (pfSense avant les VM K3s) non documenté      | Configurer startup order avec délai et documenter                                               | Infra |
-| E5 | Mesures T03.9 et T09.10 non reportées                                               | Compléter la colonne « Mesuré »                                                                 | Infra et Données |
+| E1 | RPO 5 min sur PostgreSQL exige l'archivage WAL vers un stockage **hors du cluster** | Vérifier que le barmanObjectStore (ou équivalent) pointe vers pve-backup ou un stockage externe | Données 
+| E2 | Les sauvegardes sont sur un site unique                                             | Copie hors site (chiffrée) au moins hebdomadaire, voir S10                                      | Infra 
+| E3 | Secrets créés à la main, absents de Git                                             | Les inventorier, puis les intégrer à Vault ou à des SealedSecrets                               | Sécu 
+| E4 | Ordre de démarrage des VM sur Proxmox (pfSense avant les VM K3s) non documenté      | Configurer startup order avec délai et documenter                                               | Infra 
+| E5 | Mesures T03.9 et T09.10 non reportées                                               | Compléter la colonne « Mesuré »                                                                 | Infra et Données 
 
 # Partie 2 : Analyse des risques
 
@@ -303,49 +303,49 @@ Points d'attention :
 
 **Probabilité** (sur 12 mois, dans le contexte du projet) :
 
-| **Niveau** | **Libellé** | **Repère** |
+| **Niveau** | **Libellé** | **Repère** 
 
-| 1 | Rare | Moins d'une fois en 2 ans |
-| 2 | Possible | Environ une fois par an |
-| 3 | Probable | Plusieurs fois par an |
-| 4 | Quasi certain | Mensuel ou plus |
+| 1 | Rare                 | Moins d'une fois en 2 ans 
+| 2 | Possible             | Environ une fois par an 
+| 3 | Probable             | Plusieurs fois par an 
+| 4 | Quasi certain        | Mensuel ou plus 
 
 **Impact** (sur le jeu et les données) :
 
-| **Niveau** | **Libellé** | **Repère** |
+| **Niveau** | **Libellé** | **Repère** 
 
-| 1 | Mineur   | Aucun impact joueur |
-| 2 | Modéré   | Jeu dégradé, moins de 4 h, aucune perte de données |
-| 3 | Majeur   | Jeu inutilisable de 4 h à 24 h, ou perte de données limitée au RPO |
-| 4 | Critique | Indisponibilité de plus de 24 h, perte de données au-delà du RPO, ou compromission |
+| 1 | Mineur               | Aucun impact joueur 
+| 2 | Modéré               | Jeu dégradé, moins de 4 h, aucune perte de données 
+| 3 | Majeur               | Jeu inutilisable de 4 h à 24 h, ou perte de données limitée au RPO 
+| 4 | Critique             | Indisponibilité de plus de 24 h, perte de données au-delà du RPO, ou compromission 
 
 **Score = probabilité × impact.**
 
-| **Score** | **Niveau** | **Traitement** |
+| **Score** | **Niveau** | **Traitement** 
 
-| 1 à 3   | Faible   | Accepté, surveillé |
-| 4 à 6   | Modéré   | Runbook et surveillance obligatoires |
-| 8 à 9   | Élevé    | Mesure de réduction planifiée dans le sprint |
-| 12 à 16 | Critique | Action prioritaire, suivi par les RT |
+| 1 à 3     | Faible     | Accepté, surveillé 
+| 4 à 6     | Modéré     | Runbook et surveillance obligatoires 
+| 8 à 9     | Élevé      | Mesure de réduction planifiée dans le sprint 
+| 12 à 16   | Critique   | Action prioritaire, suivi par les RT 
 
 **Règle de prudence** : tout scénario d'impact 4 doit avoir un plan de reprise (PRA), quel que soit son score. Une probabilité faible ne justifie pas l'absence de plan.
 
 ## 2. Registre des scénarios
 
-| **ID** | **Scénario**                              | **Cause typique**                                 | **Conséquence**                                                                      | **Mesures existantes**      | **P** | **I** | **Score** | **Niveau** | **Traitement** |
+| **ID** | **Scénario**                              | **Cause typique**                                 | **Conséquence**                                                                      | **Mesures existantes**      | **P** | **I** | **Score** | **Niveau** | **Traitement** 
 
-| S1 | Perte d'un hôte Proxmox                       | Panne matérielle, alimentation, mise à jour ratée | Perte de 1 master, 1 worker, éventuellement 1 pfSense. Capacité réduite              | 3 masters, 3 workers, CARP, Longhorn ×3 (?) | 2 | 3 | 6 | Modéré     | RB-01, vérifier la répartition des VM |
-| S2 | Perte d'une VM K3s (worker ou master)         | Crash, disque plein, OOM, mise à jour             | Pods reprogrammés, volumes à rattacher. Si 2 masters perdus : plus d'API             | Quorum etcd 2 sur 3, VIP, réplicas          | 2 | 2 | 4 | Modéré     | RB-02 |
-| S3 | Perte de pfSense01 ou 02                      | Panne VM, mauvaise règle, mise à jour             | Bascule CARP. Si les deux : plus d'accès au jeu                                      | CARP (US-10)                                | 2 | 2 | 4 | Modéré     | RB-04. Tester la bascule régulièrement |
-| S4 | Corruption de volume Longhorn ou disque plein | Croissance des logs, des images Harbor, des WAL   | Volumes en lecture seule, bases en erreur, pods bloqués                              | Réplication Longhorn                        | 3 | 3 | 9 | Élevé      | Alertes d'occupation disque, quotas, rétention des logs et de Harbor |
-| S5 | Suppression de données ou mauvaise migration  | DROP, DELETE sans WHERE, migration EF cassée      | Perte de données jusqu'à la dernière sauvegarde. La réplication **propage** l'erreur | Sauvegardes WAL                             | 3 | 4 | 12 | Critique  | PITR testé, migrations validées en préproduction, droits DB minimaux |
-| S6 | Compromission  sur une VM ou le cluster       | Accès exposé, image vérolée, secret fuité         | Perte de confidentialité et d'intégrité, chiffrement possible, sauvegardes visées    | Wazuh, pfSense, Vault                       | 2 | 4 | 8 | Élevé      | PRA compromission, sauvegardes isolées et immuables, durcissement |
-| S7 | Perte de Harbor                               | Volume plein, panne de pod, certificat            | ImagePullBackOff sur tout nouveau pod ou reprogrammation                             | Images en cache sur les nœuds               | 2 | 2 | 4 | Modéré     | RB-05, miroir de secours Docker Hub |
-| S8 | Perte de GitHub ou d'Argo CD                  | Panne SaaS, mauvais sync, pod Argo en échec       | Plus de déploiement. Le jeu tourne                                                   | GitOps (état dans Git)                      | 2 | 2 | 4 | Modéré     | RB-06, clone local à jour du dépôt |
-| S9 | Secrets perdus ou certificats expirés         | Secret absent de Git, renouvellement raté         | Pods en échec, TLS invalide, connexion impossible                                    | Vault (partiel)                             | 3 | 3 | 9 | Élevé      | Inventorier les secrets manuels, supervision des échéances de certificats |
-| S10 | Perte de toute la salle serveur              | Incendie, dégât des eaux, coupure longue          | Perte de tout le jeu et des sauvegardes locales                                      | Aucune hors site                            | 2 | 4 | 8 | Elevé      | PRA site, copie de sauvegardes hors site |
-| S11 | Erreur humaine                               | Mauvais contexte kubectl, prune non voulu         | Suppression de ressources ou de PVC, écrasement de configuration                     | GitOps, droits                              | 2 | 3 | 6 | Modéré     | Droits minimaux, prune désactivé par défaut, confirmation de contexte, PVC avec retain |
-| S12 | Défaillance externe                          | Panne ou limite de service                        | Jeu injoignable, ou pull d'images refusé                                             | Aucune                                      | 3 | 2 | 6 | Modéré     | Cache d'images, TTL DNS, contact école |
+| S1 | Perte d'un hôte Proxmox                       | Panne matérielle, alimentation, mise à jour ratée | Perte de 1 master, 1 worker, éventuellement 1 pfSense. Capacité réduite              | 3 masters, 3 workers, CARP, Longhorn ×3 (?) | 2 | 3 | 6 | Modéré     | RB-01, vérifier la répartition des VM 
+| S2 | Perte d'une VM K3s (worker ou master)         | Crash, disque plein, OOM, mise à jour             | Pods reprogrammés, volumes à rattacher. Si 2 masters perdus : plus d'API             | Quorum etcd 2 sur 3, VIP, réplicas          | 2 | 2 | 4 | Modéré     | RB-02 
+| S3 | Perte de pfSense01 ou 02                      | Panne VM, mauvaise règle, mise à jour             | Bascule CARP. Si les deux : plus d'accès au jeu                                      | CARP (US-10)                                | 2 | 2 | 4 | Modéré     | RB-04. Tester la bascule régulièrement 
+| S4 | Corruption de volume Longhorn ou disque plein | Croissance des logs, des images Harbor, des WAL   | Volumes en lecture seule, bases en erreur, pods bloqués                              | Réplication Longhorn                        | 3 | 3 | 9 | Élevé      | Alertes d'occupation disque, quotas, rétention des logs et de Harbor 
+| S5 | Suppression de données ou mauvaise migration  | DROP, DELETE sans WHERE, migration EF cassée      | Perte de données jusqu'à la dernière sauvegarde. La réplication **propage** l'erreur | Sauvegardes WAL                             | 3 | 4 | 12 | Critique  | PITR testé, migrations validées en préproduction, droits DB minimaux 
+| S6 | Compromission  sur une VM ou le cluster       | Accès exposé, image vérolée, secret fuité         | Perte de confidentialité et d'intégrité, chiffrement possible, sauvegardes visées    | Wazuh, pfSense, Vault                       | 2 | 4 | 8 | Élevé      | PRA compromission, sauvegardes isolées et immuables, durcissement 
+| S7 | Perte de Harbor                               | Volume plein, panne de pod, certificat            | ImagePullBackOff sur tout nouveau pod ou reprogrammation                             | Images en cache sur les nœuds               | 2 | 2 | 4 | Modéré     | RB-05, miroir de secours Docker Hub 
+| S8 | Perte de GitHub ou d'Argo CD                  | Panne SaaS, mauvais sync, pod Argo en échec       | Plus de déploiement. Le jeu tourne                                                   | GitOps (état dans Git)                      | 2 | 2 | 4 | Modéré     | RB-06, clone local à jour du dépôt 
+| S9 | Secrets perdus ou certificats expirés         | Secret absent de Git, renouvellement raté         | Pods en échec, TLS invalide, connexion impossible                                    | Vault (partiel)                             | 3 | 3 | 9 | Élevé      | Inventorier les secrets manuels, supervision des échéances de certificats 
+| S10 | Perte de toute la salle serveur              | Incendie, dégât des eaux, coupure longue          | Perte de tout le jeu et des sauvegardes locales                                      | Aucune hors site                            | 2 | 4 | 8 | Elevé      | PRA site, copie de sauvegardes hors site 
+| S11 | Erreur humaine                               | Mauvais contexte kubectl, prune non voulu         | Suppression de ressources ou de PVC, écrasement de configuration                     | GitOps, droits                              | 2 | 3 | 6 | Modéré     | Droits minimaux, prune désactivé par défaut, confirmation de contexte, PVC avec retain 
+| S12 | Défaillance externe                          | Panne ou limite de service                        | Jeu injoignable, ou pull d'images refusé                                             | Aucune                                      | 3 | 2 | 6 | Modéré     | Cache d'images, TTL DNS, contact école 
 
 ## 3. Matrice
 
@@ -393,18 +393,18 @@ Lecture : une case contient les identifiants de scénarios. Les cases en gras so
 
 **Objectifs**
 
-| **Parcours**                                               | **Composants**                                                                                       | **RTO** | **RPO** |
+| **Parcours**                                               | **Composants**                                                                                       | **RTO** | **RPO** 
 
-| Parcours critique (connexion, combat, donjon, progression) | Infra, K3s, Longhorn, PostgreSQL, MongoDB, Keycloak, Traefik, player, combat, dungeon, frontend-game | 4 h  | 2h sur les données joueur |
-| Fonctions différées (récompenses, classement)              | RabbitMQ, rewards, leaderboard                                                                       | 8 h  | 2h (files), 1 h (classement) |
-| Outils d'exploitation                                      | Harbor, Argo CD, Vault, supervision                                                                  | 8 h  | 24 h (config dans Git) |
-| Site public                                                | frontend-public                                                                                      | 24 h | n/a |
+| Parcours critique (connexion, combat, donjon, progression) | Infra, K3s, Longhorn, PostgreSQL, MongoDB, Keycloak, Traefik, player, combat, dungeon, frontend-game | 4 h     | 2h sur les données joueur 
+| Fonctions différées (récompenses, classement)              | RabbitMQ, rewards, leaderboard                                                                       | 8 h     | 2h (files), 1 h (classement) 
+| Outils d'exploitation                                      | Harbor, Argo CD, Vault, supervision                                                                  | 8 h     | 24 h (config dans Git) 
+| Site public                                                | frontend-public                                                                                      | 24 h    | n/a 
 
 ## 2. Organisation de crise
 
 ### 2.1 Rôles
 
-| **Rôle**                            | **Missions** | 
+| **Rôle**                            | **Missions** 
 
 | **Chef d'incident** (Incident Lead) | Pilote la réponse, arbitre, décide du niveau d'escalade, tient le cap sur le RTO .
 | **Responsable technique**           | Diagnostic, exécution des runbooks, propose les options de correction .
@@ -416,76 +416,75 @@ Le **chef d'incident** décide, après avis du responsable technique, et **infor
 
 Bascule vers le PRA si **au moins un** critère est vrai :
 
-| **\#** | **Critère** |
+| **\#** | **Critère** 
 
-| 1 | Le RTO du composant touché sera dépassé, ou 50 % du RTO est consommé sans piste de résolution |
-| 2 | Perte de données confirmée au-delà du RPO (restauration requise) |
-| 3 | Compromission avérée ou fortement suspectée (isolement et reconstruction) |
-| 4 | Perte du quorum etcd (2 masters sur 3 perdus) |
-| 5 | Perte de la salle serveur ou d'un nombre d'hôtes Proxmox qui ne laisse plus la capacité nécessaire |
-| 6 | Corruption de volume Longhorn touchant une base critique |
+| 1      | Le RTO du composant touché sera dépassé, ou 50 % du RTO est consommé sans piste de résolution 
+| 2      | Perte de données confirmée au-delà du RPO (restauration requise) 
+| 3      | Compromission avérée ou fortement suspectée (isolement et reconstruction) 
+| 4      | Perte du quorum etcd (2 masters sur 3 perdus) 
+| 5      | Perte de la salle serveur ou d'un nombre d'hôtes Proxmox qui ne laisse plus la capacité nécessaire 
+| 6      | Corruption de volume Longhorn touchant une base critique 
 
 ### 2.3 Escalade
 
-| **Niveau** | **Déclencheur**                                             | **Qui**                                                 | **Délai maximal** |
+| **Niveau** | **Déclencheur**                                             | **Qui**                                                 | **Délai maximal** 
 
-| N1         | Alerte reçue                                                | Astreinte de l'équipe (personne d'astreinte à désigner) | Prise en compte sous 15 min |
-| N2         | Incident non résolu après 30 min, ou impact joueur confirmé | Chef d'incident et responsable technique                | Mobilisation sous 15 min |
-| N3         | Critère de bascule PRA, ou sécurité                         | RSSI et Product Owner                                   | Information sous 15 min |
-| N4         | Défaillance externe (réseau, salle)                         | Contact de l'école                                      | Dès constat |
+| N1         | Alerte reçue                                                | Astreinte de l'équipe (personne d'astreinte à désigner) | Prise en compte sous 15 min 
+| N2         | Incident non résolu après 30 min, ou impact joueur confirmé | Chef d'incident et responsable technique                | Mobilisation sous 15 min 
+| N3         | Critère de bascule PRA, ou sécurité                         | RSSI et Product Owner                                   | Information sous 15 min 
+| N4         | Défaillance externe (réseau, salle)                         | Contact de l'école                                      | Dès constat 
 
 
 **Canal d'incident** : Prévoir un canal dédié (par exemple \#incident). Prévoir un canal de **secours hors infrastructure** (téléphone, messagerie externe), car l'infra de communication peut tomber avec le reste.
 
 ## 3. Détection
 
-| **Scénario**              | **Signal**                                                                                | **Outil** |
+| **Scénario**              | **Signal**                                                                                | **Outil** 
 
-| S1 Hôte Proxmox           | Hôte injoignable, VM hors ligne                                                           | Zabbix (trigger ICMP et agent), Notify |
-| S2 VM K3s                 | Nœud NotReady, pods en Pending ou Terminating                                             | Grafana (métriques kube), Zabbix, Notify |
-| S3 pfSense                | Changement d'état CARP, perte de passerelle                                               | Zabbix (SNMP ou agent), logs pfSense dans Loki |
-| S4 Longhorn               | Occupation disque supérieure à 70 % puis 85 %, volume degraded ou faulted                 | Zabbix (disque), Grafana (Longhorn) |
-| S5 Suppression de données | Pic de DELETE ou DROP dans les logs, erreurs applicatives 500                             | Loki et Grafana (alerte sur motifs), audit PostgreSQL |
-| S6 Compromission          | Alertes d'intégrité de fichiers, connexions anormales, modifications massives de fichiers | Wazuh, Grafana |
-| S7 Harbor                 | ImagePullBackOff, pods Harbor en échec                                                    | Grafana, Zabbix (HTTP) |
-| S8 GitHub / Argo CD       | Application OutOfSync ou Degraded, pod argocd en échec                                    | Grafana (métriques Argo CD), vérification manuelle |
-| S9 Secrets, certificats   | Échéance de certificat inférieure à 30 jours, erreurs 401 ou TLS                          | Zabbix (check certificat) , Grafana |
-| S10 Salle serveur         | Perte simultanée de tous les hôtes et de la supervision                                   | Contrôle externe (sonde hors site) , signalement de l'école |
-| S11 Erreur humaine        | Ressources supprimées, Application en prune                                               | Argo CD, journal d'audit Kubernetes |
-| S12 Externes              | Jeu injoignable de l'extérieur, DNS en échec                                              | Sonde externe |
+| S1 Hôte Proxmox           | Hôte injoignable, VM hors ligne                                                           | Zabbix (trigger ICMP et agent), Notify 
+| S2 VM K3s                 | Nœud NotReady, pods en Pending ou Terminating                                             | Grafana (métriques kube), Zabbix, Notify 
+| S3 pfSense                | Changement d'état CARP, perte de passerelle                                               | Zabbix (SNMP ou agent), logs pfSense dans Loki 
+| S4 Longhorn               | Occupation disque supérieure à 70 % puis 85 %, volume degraded ou faulted                 | Zabbix (disque), Grafana (Longhorn) 
+| S5 Suppression de données | Pic de DELETE ou DROP dans les logs, erreurs applicatives 500                             | Loki et Grafana (alerte sur motifs), audit PostgreSQL 
+| S6 Compromission          | Alertes d'intégrité de fichiers, connexions anormales, modifications massives de fichiers | Wazuh, Grafana 
+| S7 Harbor                 | ImagePullBackOff, pods Harbor en échec                                                    | Grafana, Zabbix (HTTP) 
+| S8 GitHub / Argo CD       | Application OutOfSync ou Degraded, pod argocd en échec                                    | Grafana (métriques Argo CD), vérification manuelle 
+| S9 Secrets, certificats   | Échéance de certificat inférieure à 30 jours, erreurs 401 ou TLS                          | Zabbix (check certificat) , Grafana 
+| S10 Salle serveur         | Perte simultanée de tous les hôtes et de la supervision                                   | Contrôle externe (sonde hors site) , signalement de l'école 
+| S11 Erreur humaine        | Ressources supprimées, Application en prune                                               | Argo CD, journal d'audit Kubernetes 
+| S12 Externes              | Jeu injoignable de l'extérieur, DNS en échec                                              | Sonde externe 
 
 **Limite à traiter** : la supervision est elle-même dans l'infrastructure. Une **sonde externe** (service gratuit de vérification HTTP, hors réseau de l'école) est nécessaire pour détecter S10 et S12.
 
 ## 4. Mécanismes de continuité en place
 
-| **Mécanisme**                      | **Ce qu'il couvre**                          | **Limite ou vigilance** |
+| **Mécanisme**                      | **Ce qu'il couvre**                          | **Limite ou vigilance** 
 
-| 3 masters K3s et VIP Keepalived    | Perte d'un master sans interruption de l'API | Perte de 2 masters : plus de quorum etcd. Vérifier que les 3 masters sont sur 3 hôtes distincts |
-| CloudNativePG (US-03)              | Failover automatique du primaire PostgreSQL  | La réplication propage aussi les suppressions (S5). Les sauvegardes WAL sont nécessaires |
-| Traefik sur 3 workers              | Perte d'un worker sans coupure du routage    | Vérifier l'anti-affinité des pods |
-| Services applicatifs répliqués     | Perte d'un pod ou d'un nœud                  | Réplicas minimum 2 sur les API critiques |
-| pfSense CARP (US-10)               | Perte d'un pare-feu                          | Tester la bascule régulièrement. Vérifier la synchronisation de configuration |
-| Longhorn (réplication des volumes) | Perte d'un nœud de stockage                  | Disque plein (S4) : la réplication ne protège pas |
-| GitOps (Argo CD)                   | Reconstruction à partir de Git               | Les secrets créés à la main ne sont pas dans Git (S9) |
-| Sauvegardes sur pve-backup         | Restauration de VM et de données             | Même site : insuffisant pour S10 |
-
+| 3 masters K3s et VIP Keepalived    | Perte d'un master sans interruption de l'API | Perte de 2 masters : plus de quorum etcd. Vérifier que les 3 masters sont sur 3 hôtes distincts 
+| CloudNativePG (US-03)              | Failover automatique du primaire PostgreSQL  | La réplication propage aussi les suppressions (S5). Les sauvegardes WAL sont nécessaires 
+| Traefik sur 3 workers              | Perte d'un worker sans coupure du routage    | Vérifier l'anti-affinité des pods 
+| Services applicatifs répliqués     | Perte d'un pod ou d'un nœud                  | Réplicas minimum 2 sur les API critiques 
+| pfSense CARP (US-10)               | Perte d'un pare-feu                          | Tester la bascule régulièrement. Vérifier la synchronisation de configuration 
+| Longhorn (réplication des volumes) | Perte d'un nœud de stockage                  | Disque plein (S4) : la réplication ne protège pas 
+| GitOps (Argo CD)                   | Reconstruction à partir de Git               | Les secrets créés à la main ne sont pas dans Git (S9) 
+| Sauvegardes sur pve-backup         | Restauration de VM et de données             | Même site : insuffisant pour S10 
 ## 5. Modes dégradés
 
-| **Composant en panne**       | **Ce qui fonctionne**                                        | **Ce qui ne fonctionne pas**                                             | **Message joueur** |
+| **Composant en panne**       | **Ce qui fonctionne**                                        | **Ce qui ne fonctionne pas**                                             | **Message joueur** 
 
-| RabbitMQ                     | Connexion, combat, donjon                                    | Récompenses et classement non mis à jour (en attente, rejoués au retour) | « Les récompenses et le classement sont retardés » |
-| rewards ou leaderboard       | Jeu jouable                                                  | Récompenses ou classement figés                                          | Idem |
-| Keycloak                     | Joueurs déjà connectés jusqu'à expiration de leur jeton      | Nouvelle connexion impossible                                            | « Connexion temporairement indisponible » |
-| Un worker                    | Jeu normal (capacité réduite)                                | Reprogrammation des pods, lenteurs possibles                             | Aucun si invisible |
-| Un master                    | Jeu normal                                                   | Plus de tolérance à une seconde panne                                    | Aucun |
-| pfSense01                    | Jeu normal après bascule CARP (coupure de quelques secondes) | Plus de redondance                                                       | Aucun |
-| Harbor                       | Jeu normal tant qu'aucun pod ne redémarre                    | Pas de nouveau déploiement, risque sur reprogrammation                   | Aucun |
-| Argo CD ou GitHub            | Jeu normal                                                   | Pas de déploiement ni de correction par Git                              | Aucun |
-| Vault                        | Jeu normal (secrets déjà injectés)                           | Pas de nouveau secret, redémarrages à risque                             | Aucun |
-| Zabbix, Loki, Grafana, Wazuh | Jeu normal                                                   | Perte de visibilité (risque accru)                                       | Aucun |
-| PostgreSQL (primaire)        | Bascule automatique, brève interruption                      | Écritures coupées pendant la bascule                                     | « Courte interruption » |
-| MongoDB                      | À préciser selon les services                                | Fonctions liées aux donjons ou à l'état de partie                        | « Donjons temporairement indisponibles » |
-| frontend-public              | Jeu                                                          | Site vitrine                                                             | Bandeau sur le jeu si besoin |
+| RabbitMQ                     | Connexion, combat, donjon                                    | Récompenses et classement non mis à jour (en attente, rejoués au retour) | « Les récompenses et le classement sont retardés » 
+| rewards ou leaderboard       | Jeu jouable                                                  | Récompenses ou classement figés                                          | Idem 
+| Keycloak                     | Joueurs déjà connectés jusqu'à expiration de leur jeton      | Nouvelle connexion impossible                                            | « Connexion temporairement indisponible » 
+| Un worker                    | Jeu normal (capacité réduite)                                | Reprogrammation des pods, lenteurs possibles                             | Aucun si invisible 
+| Un master                    | Jeu normal                                                   | Plus de tolérance à une seconde panne                                    | Aucun
+| pfSense01                    | Jeu normal après bascule CARP (coupure de quelques secondes) | Plus de redondance                                                       | Aucun 
+| Harbor                       | Jeu normal tant qu'aucun pod ne redémarre                    | Pas de nouveau déploiement, risque sur reprogrammation                   | Aucun 
+| Argo CD ou GitHub            | Jeu normal                                                   | Pas de déploiement ni de correction par Git                              | Aucun 
+| Vault                        | Jeu normal (secrets déjà injectés)                           | Pas de nouveau secret, redémarrages à risque                             | Aucun 
+| Zabbix, Loki, Grafana, Wazuh | Jeu normal                                                   | Perte de visibilité (risque accru)                                       | Aucun 
+| PostgreSQL (primaire)        | Bascule automatique, brève interruption                      | Écritures coupées pendant la bascule                                     | « Courte interruption » 
+| MongoDB                      | À préciser selon les services                                | Fonctions liées aux donjons ou à l'état de partie                        | « Donjons temporairement indisponibles » 
+| frontend-public              | Jeu                                                          | Site vitrine                                                             | Bandeau sur le jeu si besoin 
 
 **Règle** : on **gèle les déploiements** (pas de sync Argo CD, pas de mise à jour) tant qu'un incident est ouvert, sauf si le déploiement est la correction.
 
