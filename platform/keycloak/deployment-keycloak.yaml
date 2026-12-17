@@ -34,6 +34,19 @@ spec:
       nodeSelector:
         node-role.kubernetes.io/worker: worker
 
+      # US-01 T01.6 : les 2 pods Keycloak sont obligatoirement sur des workers différents
+      # (explications dans apps/_bases/dotnet-api/api.yaml).
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          nodeTaintsPolicy: Honor
+          matchLabelKeys:
+            - pod-template-hash
+          labelSelector:
+            matchLabels:
+              app: keycloak
+
       terminationGracePeriodSeconds: 60
 
       initContainers:
