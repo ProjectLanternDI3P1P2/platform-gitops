@@ -88,28 +88,6 @@ template:
         readOnly: true
         subPath: ca-certificates.crt
     initContainers:
-    - name: route-harbor
-      image: docker:28.5.1-dind
-      command:
-      - /bin/sh
-      - -ec
-      - |
-        harbor_ip="$(nslookup harbor.harbor.svc.cluster.local | awk '/^Name:/{found=1} found && $1=="Address:" && $2 ~ /^[0-9.]+$/{print $2; exit}')"
-        if [ -z "$harbor_ip" ]; then
-          echo "Could not resolve the Harbor service" >&2
-          exit 1
-        fi
-        # Preserve the registry and token URLs while bypassing pfSense from this pod.
-        iptables -t nat -A OUTPUT -p tcp -d 10.4.111.200 --dport 18443 \
-          -j DNAT --to-destination "$harbor_ip:443"
-      securityContext:
-        allowPrivilegeEscalation: false
-        capabilities:
-          drop: ["ALL"]
-          add: ["NET_ADMIN"]
-        runAsUser: 0
-        seccompProfile:
-          type: RuntimeDefault
     - command:
       - /bin/sh
       - -ec
