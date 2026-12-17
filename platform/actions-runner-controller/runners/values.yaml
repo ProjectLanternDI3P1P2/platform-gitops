@@ -31,18 +31,26 @@ listenerTemplate:
       runAsNonRoot: true
       seccompProfile:
         type: RuntimeDefault
-maxRunners: 2
+maxRunners: 5
 minRunners: 0
 runnerScaleSetName: lantern-k3s-builders
 template:
   spec:
     affinity:
       nodeAffinity:
-        requiredDuringSchedulingIgnoredDuringExecution:
-          nodeSelectorTerms:
-          - matchExpressions:
-            - key: node-role.kubernetes.io/control-plane
-              operator: DoesNotExist
+        preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            preference:
+              matchExpressions:
+                - key: node-role.kubernetes.io/control-plane
+                  operator: DoesNotExist
+    tolerations:
+      - key: node-role.kubernetes.io/control-plane
+        operator: Exists
+        effect: NoSchedule
+      - key: node-role.kubernetes.io/master
+        operator: Exists
+        effect: NoSchedule
     automountServiceAccountToken: false
     containers:
     - command:
