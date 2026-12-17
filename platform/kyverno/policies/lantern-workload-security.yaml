@@ -1,0 +1,192 @@
+        apiVersions: ["v1"]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  autogen:
+    podControllers:
+      controllers:
+        - deployments
+        - statefulsets
+        - daemonsets
+        - jobs
+        - cronjobs
+  variables:
+    - name: allContainers
+      expression: >-
+        object.spec.containers +
+        (has(object.spec.initContainers) ? object.spec.initContainers : []) +
+        (has(object.spec.ephemeralContainers) ? object.spec.ephemeralContainers : [])
+  validations:
+    - expression: >-
+        variables.allContainers.all(c,
+          c.?securityContext.?runAsNonRoot.orValue(
+            object.spec.?securityContext.?runAsNonRoot.orValue(false)) &&
+          c.?securityContext.?runAsUser.orValue(
+            object.spec.?securityContext.?runAsUser.orValue(1)) != 0
+        )
+      message: Containers must require non-root execution and must not explicitly request UID 0.
+
+---
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: lantern-disallow-privilege-escalation
+  annotations:
+    policies.kyverno.io/category: Workload security
+    policies.kyverno.io/severity: critical
+spec:
+  validationActions:
+    - Audit
+    - Warn
+  failurePolicy: Ignore
+  evaluation:
+    admission:
+      enabled: true
+    background:
+      enabled: true
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: In
+          values:
+            - combat
+            - dungeon
+            - frontend-game
+            - frontend-public
+            - leaderboard
+            - player
+            - rewards
+            - admission-test
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  autogen:
+    podControllers:
+      controllers:
+        - deployments
+        - statefulsets
+        - daemonsets
+        - jobs
+        - cronjobs
+  variables:
+    - name: allContainers
+      expression: >-
+        object.spec.containers +
+        (has(object.spec.initContainers) ? object.spec.initContainers : []) +
+        (has(object.spec.ephemeralContainers) ? object.spec.ephemeralContainers : [])
+  validations:
+    - expression: >-
+        variables.allContainers.all(c, !c.?securityContext.?allowPrivilegeEscalation.orValue(true))
+      message: Containers must set allowPrivilegeEscalation to false.
+
+---
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: lantern-disallow-hostpath
+  annotations:
+    policies.kyverno.io/category: Workload security
+    policies.kyverno.io/severity: critical
+spec:
+  validationActions:
+    - Audit
+    - Warn
+  failurePolicy: Ignore
+  evaluation:
+    admission:
+      enabled: true
+    background:
+      enabled: true
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: In
+          values:
+            - combat
+            - dungeon
+            - frontend-game
+            - frontend-public
+            - leaderboard
+            - player
+            - rewards
+            - admission-test
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  autogen:
+    podControllers:
+      controllers:
+        - deployments
+        - statefulsets
+        - daemonsets
+        - jobs
+        - cronjobs
+  validations:
+    - expression: >-
+        object.spec.?volumes.orValue([]).all(v, !has(v.hostPath))
+      message: hostPath volumes are forbidden.
+
+---
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: lantern-disallow-host-namespaces
+  annotations:
+    policies.kyverno.io/category: Workload security
+    policies.kyverno.io/severity: critical
+spec:
+  validationActions:
+    - Audit
+    - Warn
+  failurePolicy: Ignore
+  evaluation:
+    admission:
+      enabled: true
+    background:
+      enabled: true
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: In
+          values:
+            - combat
+            - dungeon
+            - frontend-game
+            - frontend-public
+            - leaderboard
+            - player
+            - rewards
+            - admission-test
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  autogen:
+    podControllers:
+      controllers:
+        - deployments
+        - statefulsets
+        - daemonsets
+        - jobs
+        - cronjobs
+  validations:
+    - expression: >-
+        !object.spec.?hostNetwork.orValue(false) &&
+        !object.spec.?hostPID.orValue(false) &&
+        !object.spec.?hostIPC.orValue(false)
+      message: Sharing host network, PID or IPC namespaces is forbidden.
+
+---
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: lantern-require-resource-limits
+  annotations:
+    policies.kyverno.io/category: Workload security
