@@ -37,11 +37,11 @@ Only the Security team approves. 7 days maximum.
 4. After the merge, synchronise the application: the application has no automated
    sync, so Argo CD does nothing by itself. In the Argo CD UI, open `kyverno-policies`
    and click Sync, or run `argocd app sync kyverno-policies`. Confirm in the cluster:
-   `kubectl get policyexception -n kyverno` lists the exception. Log the
+   `kubectl get policyexceptions.policies.kyverno.io -n kyverno-exceptions` lists the exception. Log the
    deployment in the work item.
 5. On the expiry date the exception is removed (section 3). Close the work item.
 
-Template (namespace `kyverno`, one exception per pod, never a wildcard on all
+Template (namespace `kyverno-exceptions`, one exception per pod, never a wildcard on all
 namespaces):
 
 ```yaml
@@ -49,7 +49,7 @@ apiVersion: policies.kyverno.io/v1
 kind: PolicyException
 metadata:
   name: exc-<app>-<yyyymmdd>
-  namespace: kyverno
+  namespace: kyverno-exceptions
   annotations:
     lantern.diiage/work-item: "<number>"
     lantern.diiage/approved-by: "<name of the Security approver>"
@@ -70,10 +70,13 @@ releases ignored the `images` field of exceptions altogether (fixed upstream in
 1.19.1, the cluster runs 1.20): do not rely on `images` or `allowedValues` to
 narrow an exception, rely on `matchConditions`.
 
-Prerequisite to confirm with the platform owner: `PolicyException` support must
-be enabled in the Kyverno installation (Helm values `features.policyExceptions`,
-enabled, with the namespace `kyverno`). It is not set in `platform/kyverno/values.yaml`
-at the date of this document.
+Prerequisite (done on 2026-12-17): `PolicyException` support is enabled in the Kyverno
+installation and exceptions are only accepted in the namespace `kyverno-exceptions`.
+An exception created in another namespace (for example `kyverno`) is stored by the API
+but Kyverno ignores it, and `kubectl apply` only prints the warning
+`PolicyException resource namespace must match the defined namespace`. Always use the full
+resource name `policyexceptions.policies.kyverno.io` with `kubectl get`: the short name
+`policyexception` points to the deprecated `kyverno.io/v2` API and lists nothing.
 
 ## 3. Expiry
 
@@ -87,7 +90,7 @@ Expiry is therefore done through the repository and a manual sync:
    past their date.
 
 ```bash
-kubectl get policyexception -n kyverno -o json | python3 -c '
+kubectl get policyexceptions.policies.kyverno.io -n kyverno-exceptions -o json | python3 -c '
 import sys, json, datetime
 today = datetime.date.today().isoformat()
 for e in json.load(sys.stdin)["items"]:
@@ -102,7 +105,7 @@ for e in json.load(sys.stdin)["items"]:
    (Argo CD UI: Sync, tick Prune; or `argocd app sync kyverno-policies --prune`),
    because the application does not prune on its own.
 4. Confirm the removal in the cluster, not in the repository:
-   `kubectl get policyexception -n kyverno` must no longer list it, and the
+   `kubectl get policyexceptions.policies.kyverno.io -n kyverno-exceptions` must no longer list it, and the
    application `kyverno-policies` must be `Synced` (an exception still in the
    cluster but absent from Git shows as `OutOfSync`, pending prune). Close the work item.
 
@@ -112,26 +115,30 @@ Run after the four cases of [the cluster tests](image-admission-cluster-tests.md
 with the cases still in the report.
 
 ```bash
-cd ~/platform-gitops    # clone of the repository, branch main
-kubectl apply -f _docs/technical/admission-tests/exceptions/exc-test-t2-unsigned.yaml
-kubectl delete pod t2-unsigned -n admission-test
-sed 's/DIGEST_UNSIGNED/<digest of the unsigned artifact>/' _docs/technical/admission-tests/02-unsigned.yaml | kubectl apply -f -
-sleep 60
-kubectl get policyreport -n admission-test -o yaml | grep -B6 -A8 "t2-unsigned"
+cd ~/t/_docs/technical/admission-tests    # extracted with git archive from origin/main
+D=<digest of the unsigned artifact>
+kubectl apply -f exceptions/exc-test-t2-unsigned.yaml
+kubectl get policyexceptions.policies.kyverno.io -n kyverno-exceptions
+sleep 15
+sed "s/DIGEST_UNSIGNED/$D/" 02-unsigned.yaml | kubectl apply -f -
+kubectl get pod t2-unsigned -n admission-test
 ```
 
-Expected: for `t2-unsigned`, `result: skip` with the exception name for the policy
-`verify-lantern-images`, while the cases 3 and 4 still fail. Then delete the
-exception and apply the pod again:
+Expected in Deny mode: `pod/t2-unsigned created` (admitted because of the exception; a later
+`ErrImagePull` is normal, the namespace has no pull secret). Without the exception the same
+pod is refused. Then delete the exception and the pod, and apply the pod again:
 
 ```bash
-kubectl delete -f _docs/technical/admission-tests/exceptions/exc-test-t2-unsigned.yaml
-kubectl delete pod t2-unsigned -n admission-test
-sed 's/DIGEST_UNSIGNED/<digest of the unsigned artifact>/' _docs/technical/admission-tests/02-unsigned.yaml | kubectl apply -f -
-# after 60 seconds the result is back to error or fail
+kubectl delete -f exceptions/exc-test-t2-unsigned.yaml
+kubectl delete pod t2-unsigned -n admission-test --ignore-not-found
+kubectl get policyexceptions.policies.kyverno.io -n kyverno-exceptions    # empty
+sed "s/DIGEST_UNSIGNED/$D/" 02-unsigned.yaml | kubectl apply -f -          # refused again
 ```
 
-The test exception is applied and deleted by hand with `kubectl`, it is not in `platform/kyverno/policies/` and Argo CD does not manage it. Record the results in the verification report.
+Do not redirect the input of `kubectl apply -f -` (`</dev/null` replaces the pipe and nothing is
+applied). The test exception is applied and deleted by hand with `kubectl`, it is not in
+`platform/kyverno/policies/` and Argo CD does not manage it. Record the results in the
+verification report.
 
 ## 5. What an exception never covers
 

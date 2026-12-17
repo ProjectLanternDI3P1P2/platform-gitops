@@ -125,12 +125,12 @@ updated in each service (only `dungeon-backend` is done), a new release signs it
 | Criterion | Status |
 |---|---|
 | The policy verifies the signature with the trusted key (T15.1) | Covered in Audit: signed image `pass`, wrong key `fail` |
-| An unsigned image is detected (T15.1) | Partly: `error` because Harbor refuses to serve it; to confirm in Deny |
+| An unsigned image is detected (T15.1) | Covered in Deny: refused (Harbor read error, section 7) |
 | An image from another registry is detected (T15.1) | Covered in Audit: `fail` |
 | The provenance is verified (T15.1) | **Not covered**, blocked by Harbor (section 3) |
-| A rejection message states the image and the reason (T15.1) | Covered in the reports; the refusal itself is to be copied in Deny |
-| Compliant and non-compliant deployment tests (T15.2) | Run in Audit; Deny to run |
-| Exceptions with expiry and audit events (T15.3) | Procedure written; exception test and Loki trace pending |
+| A rejection message states the image and the reason (T15.1) | Covered in Deny: real messages in section 7 |
+| Compliant and non-compliant deployment tests (T15.2) | Run in Audit and in Deny (section 7) |
+| Exceptions with expiry and audit events (T15.3) | Exception test done (section 7); Loki trace pending |
 
 ## 6. Next steps
 
@@ -141,3 +141,36 @@ updated in each service (only `dungeon-backend` is done), a new release signs it
 4. Check a test rejection in Loki (`{namespace="kyverno"} |= "verify-lantern-images"`).
 5. Decide the provenance option (section 3) and update the pin of the shared workflow in the other services.
 6. Clean up: namespace `admission-test`, repository `lantern/admission-test`, throwaway key, rotate the `kyverno-pull` robot secret.
+
+## 7. Deny run and exception test (2026-12-17)
+
+State at the run (reported by the platform owner): `verify-lantern-images` and `restrict-lantern-image-registries` in Deny with `failurePolicy: Fail`, `verify-lantern-provenance` still in Audit (section 3), three admission controller replicas, Harbor CA deployed on the nodes, `PolicyException` enabled in the namespace `kyverno-exceptions`. Script: `run-audit-tests.sh deny` (version of `main`), run at 16:45 on kube-master-01. Result: `RESULT: all admission outcomes match`.
+
+| Case | Expected | Result | Decided by |
+|---|---|---|---|
+| 1. signed image (dungeon-backend v2.9.1 by digest) | admitted | admitted | `verify-lantern-images` |
+| 2. unsigned image (frontend-game `sha256:a463c65a...`) | refused | refused | `verify-lantern-images` |
+| 3. image signed with another key | refused | refused | `verify-lantern-images` |
+| 4. image from another registry | refused | refused | `restrict-lantern-image-registries` |
+
+Real refusal messages (shortened):
+
+- Case 2: `admission webhook "ivpol.validate.kyverno.svc-fail-finegrained-verify-lantern-images" denied the request: Policy verify-lantern-images error: failed to evaluate policy: failed to get imagedata: GET https://10.4.111.200:18443/v2/lantern/frontend-game/manifests/sha256:a463c65a...: PROJECTPOLICYVIOLATION: The image is not signed by cosign.` The refusal comes from Harbor refusing to serve the unsigned image to Kyverno: the signature rule itself is not evaluated, and with `failurePolicy: Fail` the evaluation error blocks the pod.
+- Case 3: `Policy verify-lantern-images failed: Lantern image signature verification failed. Images must be signed with the trusted CI Cosign key.; verification details: image "10.4.111.200:18443/lantern/admission-test@sha256:b7f3d86d..." attestor "lanternCI": failed to verify cosign signatures: no matching signatures: invalid signature when validating ASN.1 encoded signature`
+- Case 4: `Policy restrict-lantern-image-registries failed: Image refused by the Lantern image admission policy: application pods must use images from 10.4.111.200:18443/lantern/. Approved database exceptions: postgres:17-alpine and mongo:7.0. See _docs/technical/image-admission-runbook.md.`
+
+Case 1 pod: the policy report still shows `verify-lantern-provenance` as `fail` (Audit, expected, section 3). The pod then restarts in `BackOff` because the test namespace has no application configuration, which is unrelated to admission.
+
+### Exception test (T15.3)
+
+1. The exception `exc-test-t2-unsigned-20261216` was first created in the namespace `kyverno`: `kubectl apply` printed `PolicyException resource namespace must match the defined namespace` and case 2 was still refused. Kyverno only takes exceptions from `kyverno-exceptions`. The manifest and the procedure were corrected.
+2. With the exception in `kyverno-exceptions` (15 s wait): case 2 was **admitted** (`pod/t2-unsigned created`).
+3. After deleting the exception and the pod, the list was empty and case 2 was **refused again** with the same message as above.
+
+So an exception is effective, limited to the named pod, and its removal restores the refusal. The expiry is still carried by the annotation and the weekly check (exceptions doc, section 3). Not done: the Loki trace of a refusal.
+
+### Remaining
+
+- Loki trace of a refusal (`{namespace="kyverno"} |= "verify-lantern-images"`).
+- Provenance decision (section 3) and bump of the shared workflow pin in the other services.
+- Clean up: namespace `admission-test`, repository `lantern/admission-test`, throwaway key, rotate the `kyverno-pull` robot secret.
