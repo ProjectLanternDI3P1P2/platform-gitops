@@ -14,9 +14,9 @@ The official ARC Helm charts are pinned to `0.14.2`.
 - Runner pods have no Kubernetes service-account token.
 - Inbound traffic to runner pods is denied.
 - Harbor's public CA is copied to a ConfigMap; no Harbor private key is copied.
-- Runner pods reach Harbor at `10.4.111.200:18443` through the private pfSense
-  port forward to the K3s VIP. The runner and Docker daemon validate the
-  certificate for that registry address.
+- Each runner pod routes `10.4.111.200:18443` to the HTTPS port of
+  `harbor.harbor.svc.cluster.local`. The runner and Docker daemon share this
+  route and validate the certificate for the canonical registry address.
 
 Only image publication jobs should use these runners. Tests, linting and other
 jobs that do not require LAN access should remain on GitHub-hosted runners.
