@@ -259,8 +259,7 @@ jobs:
         run: |
           set -euo pipefail
           # Restricted network: no transparency log, key-based signature only.
-          # --allow-insecure-registry: the internal Harbor uses a self-signed certificate.
-          cosign sign --yes --key env://COSIGN_PRIVATE_KEY --tlog-upload=false --allow-insecure-registry "${IMAGE}@${DIGEST}"
+          cosign sign --yes --key env://COSIGN_PRIVATE_KEY --tlog-upload=false "${IMAGE}@${DIGEST}"
 
       # Provenance (T05.8): link the image digest to its source repository, commit and workflow run.
       # The attestation is signed with the same CI key and attached to the image in Harbor.
@@ -297,7 +296,7 @@ jobs:
               },
               materials: [ { uri: ("git+" + $server + "/" + $repo + "@" + $ref), digest: { sha1: $sha } } ]
             }' > provenance.json
-          cosign attest --yes --key env://COSIGN_PRIVATE_KEY --tlog-upload=false --allow-insecure-registry \
+          cosign attest --yes --key env://COSIGN_PRIVATE_KEY --tlog-upload=false \
             --type slsaprovenance --predicate provenance.json "${IMAGE}@${DIGEST}"
           rm -f provenance.json
 
@@ -332,7 +331,7 @@ jobs:
             echo "Could not resolve a valid digest for ${att_tag}" >&2
             exit 1
           fi
-          cosign sign --yes --key env://COSIGN_PRIVATE_KEY --tlog-upload=false --allow-insecure-registry "${IMAGE}@${att_digest}"
+          cosign sign --yes --key env://COSIGN_PRIVATE_KEY --tlog-upload=false "${IMAGE}@${att_digest}"
           echo "Attestation artifact signed: ${att_digest}"
 
       - name: Verify signature
@@ -348,10 +347,10 @@ jobs:
         run: |
           set -euo pipefail
           printf '%s\n' "${COSIGN_PUBLIC_KEY}" > cosign.pub
-          cosign verify --key cosign.pub --insecure-ignore-tlog=true --allow-insecure-registry "${IMAGE}@${DIGEST}" >/dev/null
+          cosign verify --key cosign.pub --insecure-ignore-tlog=true "${IMAGE}@${DIGEST}" >/dev/null
           echo "Signature verified for ${IMAGE}@${DIGEST}"
           # The provenance must be signed by the same key and must reference this commit.
-          cosign verify-attestation --key cosign.pub --type slsaprovenance --insecure-ignore-tlog=true --allow-insecure-registry "${IMAGE}@${DIGEST}" \
+          cosign verify-attestation --key cosign.pub --type slsaprovenance --insecure-ignore-tlog=true "${IMAGE}@${DIGEST}" \
             | jq -r '.payload' | base64 -d \
             | jq -e --arg sha "${GITHUB_SHA}" '.predicateType == "https://slsa.dev/provenance/v0.2" and .predicate.materials[0].digest.sha1 == $sha' >/dev/null
           echo "Provenance verified for ${IMAGE}@${DIGEST}"
