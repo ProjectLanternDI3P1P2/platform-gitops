@@ -4,3 +4,4 @@ kind: Kustomization
 resources:
   - api.yaml
   - pdb.yaml
+  - hpa.yaml

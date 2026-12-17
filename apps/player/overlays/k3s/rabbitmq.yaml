@@ -1,4 +1,5 @@
-# Le compte Player publie dans player.events. Le Secret est créé par
+# Le compte Player publie dans player.events et lit sa file player.dungeon-run-ended,
+# qu'il déclare et lie à dungeon.events. Le Secret est créé par
 # _scripts/bootstrap-data-services-secrets.ps1.
 apiVersion: apps/v1
 kind: Deployment

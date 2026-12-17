@@ -259,8 +259,7 @@ jobs:
         run: |
           set -euo pipefail
           # Restricted network: no transparency log, key-based signature only.
-          # --allow-insecure-registry: the internal Harbor uses a self-signed certificate.
-          cosign sign --yes --key env://COSIGN_PRIVATE_KEY --tlog-upload=false --allow-insecure-registry "${IMAGE}@${DIGEST}"
+          cosign sign --yes --key env://COSIGN_PRIVATE_KEY --tlog-upload=false "${IMAGE}@${DIGEST}"
 
       # Provenance (T05.8): link the image digest to its source repository, commit and workflow run.
       # The attestation is signed with the same CI key and attached to the image in Harbor.
@@ -297,9 +296,43 @@ jobs:
               },
               materials: [ { uri: ("git+" + $server + "/" + $repo + "@" + $ref), digest: { sha1: $sha } } ]
             }' > provenance.json
-          cosign attest --yes --key env://COSIGN_PRIVATE_KEY --tlog-upload=false --allow-insecure-registry \
+          cosign attest --yes --key env://COSIGN_PRIVATE_KEY --tlog-upload=false \
             --type slsaprovenance --predicate provenance.json "${IMAGE}@${DIGEST}"
           rm -f provenance.json
+
+      # Harbor's "Cosign deployment security" refuses to serve (HTTP 412, "The image is not signed by
+      # cosign") any artifact that has no cosign signature, and that includes the attestation artifact
+      # (tag sha256-<digest>.att) created by the step above. Kyverno, which pulls with a pull-only
+      # robot, therefore cannot read the provenance. Signing the attestation artifact itself with the
+      # CI key makes Harbor serve it. Its digest is read from the Harbor API, like the image digest.
+      - name: Sign provenance attestation artifact
+        shell: bash
+        env:
+          DIGEST: ${{ steps.digest.outputs.digest }}
+          HARBOR_USERNAME: ${{ secrets.HARBOR_USERNAME }}
+          HARBOR_TOKEN: ${{ secrets.HARBOR_TOKEN }}
+          COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
+          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          repository="${IMAGE#"${REGISTRY}"/lantern/}"
+          att_tag="${DIGEST/:/-}.att"
+          url="https://${REGISTRY}/api/v2.0/projects/lantern/repositories/${repository}/artifacts/${att_tag}"
+          att_digest=""
+          for attempt in $(seq 1 6); do
+            if json="$(curl --fail-with-body -sS -u "${HARBOR_USERNAME}:${HARBOR_TOKEN}" "${url}")"; then
+              att_digest="$(jq -r '.digest // empty' <<< "${json}")"
+              [[ -n "${att_digest}" ]] && break
+            fi
+            echo "Attestation artifact ${repository}:${att_tag} not visible yet (attempt ${attempt}/6)"
+            sleep 5
+          done
+          if [[ ! "${att_digest}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "Could not resolve a valid digest for ${att_tag}" >&2
+            exit 1
+          fi
+          cosign sign --yes --key env://COSIGN_PRIVATE_KEY --tlog-upload=false "${IMAGE}@${att_digest}"
+          echo "Attestation artifact signed: ${att_digest}"
 
       - name: Verify signature
         shell: bash
@@ -314,10 +347,10 @@ jobs:
         run: |
           set -euo pipefail
           printf '%s\n' "${COSIGN_PUBLIC_KEY}" > cosign.pub
-          cosign verify --key cosign.pub --insecure-ignore-tlog=true --allow-insecure-registry "${IMAGE}@${DIGEST}" >/dev/null
+          cosign verify --key cosign.pub --insecure-ignore-tlog=true "${IMAGE}@${DIGEST}" >/dev/null
           echo "Signature verified for ${IMAGE}@${DIGEST}"
           # The provenance must be signed by the same key and must reference this commit.
-          cosign verify-attestation --key cosign.pub --type slsaprovenance --insecure-ignore-tlog=true --allow-insecure-registry "${IMAGE}@${DIGEST}" \
+          cosign verify-attestation --key cosign.pub --type slsaprovenance --insecure-ignore-tlog=true "${IMAGE}@${DIGEST}" \
             | jq -r '.payload' | base64 -d \
             | jq -e --arg sha "${GITHUB_SHA}" '.predicateType == "https://slsa.dev/provenance/v0.2" and .predicate.materials[0].digest.sha1 == $sha' >/dev/null
           echo "Provenance verified for ${IMAGE}@${DIGEST}"

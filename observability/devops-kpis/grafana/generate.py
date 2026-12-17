@@ -15,7 +15,7 @@ WARN = r'(?i)(^|[[:space:]"\[])(warn|warning)([[:space:]"\]:,]|$)'
 APP_ERRORS = APP_STREAM + ' |~ ' + json.dumps(ERROR + '|' + WARN)
 SERVICE = 'service_id=~"${service:regex}"'
 DEV = SERVICE + ' | repository=~"${repository:regex}" | squad=~"${squad:regex}"'
-CI_SCOPE = 'event_time >= ${__from:date:seconds}'
+PERIOD_START = 'event_time >= ${__from:date:seconds}'
 ATTEMPT = ("service_id", "run_id", "attempt")
 ACTIONS = 'https://github.com/ProjectLanternDI3P1P2/${__data.fields.repository}/actions/runs/${__data.fields.run_id}'
 DETAIL = '/d/lantern-devops-service/lantern-service-detail?var-service=${__data.fields.service_id}&${__url_time_range}'
@@ -44,7 +44,7 @@ def latest(kind, columns=(), *, filters=(), visible=SERVICE):
 
 
 def event(kind, group=ATTEMPT, *, window="$__range", filters=(), scope=True, visible=DEV):
-    clauses = (*filters, CI_SCOPE) if scope else filters
+    clauses = (*filters, PERIOD_START) if scope else filters
     return aggregate(kind, group, window=window, fields=("event_time", "conclusion", "check"),
                      filters=clauses, visible=visible, aggregation="max_over_time")
 
@@ -217,6 +217,24 @@ def assessment():
                    links=[("service_id", "Open service detail", DETAIL)])
 
 
+def release_success_rate():
+    attempts = ("service_id", "tag", "run_id", "attempt")
+    period = (PERIOD_START,)
+    completed = aggregate("release_completed_timestamp_seconds", attempts, window="$__range",
+                          filters=period, fields=("event_time",), aggregation="max_over_time")
+    successful = aggregate("release_completed_timestamp_seconds", attempts, window="$__range",
+                           filters=(*period, 'conclusion="success"'), fields=("event_time", "conclusion"),
+                           aggregation="max_over_time")
+    latest = f"topk by (service_id, tag) (1, {completed})"
+    total = f"count by (service_id) ({latest})"
+    successes = f"count by (service_id) (({latest}) and on ({', '.join(attempts)}) ({successful}))"
+    rate = f"100 * (({successes}) or on (service_id) (0 * {total})) / ({total})"
+    return panel("Release pipeline success rate", "stat", target(rate, "{{service_id}}", "instant"),
+                 unit="percent", description="GitHub CD for stable vX.Y.Z tags. Uses the latest observed completed "
+                 "attempt per tag in the selected period. Cancelled runs count as unsuccessful. "
+                 "Unavailable when no completed release was observed.")
+
+
 def deployments():
     failures = event("argo_sync_failed", ("service_id", "operation_id"), visible=SERVICE)
     healthy_sync = aggregate("healthy_matching_sync_timestamp_seconds", window="$__range", aggregation="max_over_time")
@@ -247,6 +265,7 @@ def deployments():
         current("Vulnerabilities by image and severity", "image_vulnerabilities",
                 ["service_id", "stage", "digest", "severity", "Value"]),
         sources(),
+        release_success_rate(),
     ]
     return dashboard("lantern-devops-deployments", "Lantern · Deployments & Container Security", variables(), panels)
 

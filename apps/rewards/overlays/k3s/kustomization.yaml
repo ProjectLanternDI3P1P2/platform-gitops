@@ -14,12 +14,13 @@ resources:
 
 patches:
   - path: settings.yaml
+  - path: rabbitmq.yaml
 
 images:
   - name: 10.4.111.200:18443/lantern/backend
     newName: 10.4.111.200:18443/lantern/reward-backend
-    newTag: v1.4.1
-    digest: sha256:6fe9a8a658d8ce003081abf29fbbd614f98999c310f8f980691fbeeaaeb4d748
+    newTag: v1.7.0
+    digest: sha256:ed5509d5b53f001660e484b5502dc658d67aeb088249b632292b712731dbfce1
 
 # Run after this overlay's patches so the migration targets the same schema.
 replacements:

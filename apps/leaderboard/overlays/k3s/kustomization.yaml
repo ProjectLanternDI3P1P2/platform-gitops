@@ -15,14 +15,15 @@ resources:
 
 patches:
   - path: settings.yaml
+  - path: resources.yaml
   # MongoDB + RabbitMQ (voir data-services.yaml).
   - path: data-services.yaml
 
 images:
   - name: 10.4.111.200:18443/lantern/backend
     newName: 10.4.111.200:18443/lantern/leaderboard-backend
-    newTag: v2.0.0
-    digest: sha256:6b46fd08dc2f2f88b68b8787278306a92dda798b03d2cc03d266248fa246d681
+    newTag: v2.3.0
+    digest: sha256:3a3b25da41f1bedefe252ddb1db423753d179caa3c92b614bfe82df3a7bdea88
 
 # Run after this overlay's patches so the migration targets the same schema.
 replacements:

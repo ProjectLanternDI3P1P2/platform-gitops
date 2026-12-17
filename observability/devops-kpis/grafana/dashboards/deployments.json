@@ -1197,6 +1197,51 @@
         }
       ],
       "id": 17
+    },
+    {
+      "title": "Release pipeline success rate",
+      "type": "stat",
+      "datasource": {
+        "type": "loki",
+        "uid": "${loki}"
+      },
+      "description": "GitHub CD for stable vX.Y.Z tags. Uses the latest observed completed attempt per tag in the selected period. Cancelled runs count as unsuccessful. Unavailable when no completed release was observed.",
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 0,
+        "y": 75
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Unavailable",
+          "unit": "percent"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "100 * ((count by (service_id) ((topk by (service_id, tag) (1, max_over_time({job=\"kubernetes-pods\",namespace=\"monitoring\",container=\"lantern-kpi-collector\"} |= \"LANTERN_KPI \" | regexp `LANTERN_KPI (?P<payload>\\{.*\\})$` | line_format \"{{.payload}}\" | json kpi_kind=\"kind\", kpi_value=\"value\", service_id, repository, squad, tag, run_id, attempt, event_time | kpi_kind=\"release_completed_timestamp_seconds\" | service_id=~\"${service:regex}\" | event_time >= ${__from:date:seconds} | unwrap kpi_value | __error__=\"\" [$__range]) by (service_id, tag, run_id, attempt))) and on (service_id, tag, run_id, attempt) (max_over_time({job=\"kubernetes-pods\",namespace=\"monitoring\",container=\"lantern-kpi-collector\"} |= \"LANTERN_KPI \" | regexp `LANTERN_KPI (?P<payload>\\{.*\\})$` | line_format \"{{.payload}}\" | json kpi_kind=\"kind\", kpi_value=\"value\", service_id, repository, squad, tag, run_id, attempt, event_time, conclusion | kpi_kind=\"release_completed_timestamp_seconds\" | service_id=~\"${service:regex}\" | event_time >= ${__from:date:seconds} | conclusion=\"success\" | unwrap kpi_value | __error__=\"\" [$__range]) by (service_id, tag, run_id, attempt)))) or on (service_id) (0 * count by (service_id) (topk by (service_id, tag) (1, max_over_time({job=\"kubernetes-pods\",namespace=\"monitoring\",container=\"lantern-kpi-collector\"} |= \"LANTERN_KPI \" | regexp `LANTERN_KPI (?P<payload>\\{.*\\})$` | line_format \"{{.payload}}\" | json kpi_kind=\"kind\", kpi_value=\"value\", service_id, repository, squad, tag, run_id, attempt, event_time | kpi_kind=\"release_completed_timestamp_seconds\" | service_id=~\"${service:regex}\" | event_time >= ${__from:date:seconds} | unwrap kpi_value | __error__=\"\" [$__range]) by (service_id, tag, run_id, attempt))))) / (count by (service_id) (topk by (service_id, tag) (1, max_over_time({job=\"kubernetes-pods\",namespace=\"monitoring\",container=\"lantern-kpi-collector\"} |= \"LANTERN_KPI \" | regexp `LANTERN_KPI (?P<payload>\\{.*\\})$` | line_format \"{{.payload}}\" | json kpi_kind=\"kind\", kpi_value=\"value\", service_id, repository, squad, tag, run_id, attempt, event_time | kpi_kind=\"release_completed_timestamp_seconds\" | service_id=~\"${service:regex}\" | event_time >= ${__from:date:seconds} | unwrap kpi_value | __error__=\"\" [$__range]) by (service_id, tag, run_id, attempt))))",
+          "legendFormat": "{{service_id}}",
+          "queryType": "instant",
+          "datasource": {
+            "type": "loki",
+            "uid": "${loki}"
+          },
+          "editorMode": "code",
+          "refId": "A"
+        }
+      ],
+      "id": 18
     }
   ]
 }

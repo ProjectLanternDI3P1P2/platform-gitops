@@ -8,13 +8,15 @@ The official ARC Helm charts are pinned to `0.14.2`.
 
 - The controller runs in `arc-systems`.
 - Listener and runner pods run in `arc-runners`.
-- The scale set is named `lantern-k3s-builders` and scales from zero to two.
+- The scale set is named `lantern-k3s-builders` and scales from zero to five.
 - Each job receives a fresh runner pod.
 - Docker-in-Docker is privileged and is isolated in the runner namespace.
 - Runner pods have no Kubernetes service-account token.
 - Inbound traffic to runner pods is denied.
 - Harbor's public CA is copied to a ConfigMap; no Harbor private key is copied.
-- The Harbor hostname is mapped inside runner pods to Traefik's ClusterIP.
+- Runner pods reach Harbor at `10.4.111.200:18443` through the private pfSense
+  port forward to the K3s VIP. The runner and Docker daemon validate the
+  certificate for that registry address.
 
 Only image publication jobs should use these runners. Tests, linting and other
 jobs that do not require LAN access should remain on GitHub-hosted runners.

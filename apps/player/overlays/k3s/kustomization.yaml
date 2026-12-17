@@ -19,14 +19,16 @@ patches:
   - path: shared-database.yaml
 
   - path: rabbitmq.yaml
+  - path: signalr-affinity.yaml
+  - path: signalr-redis.yaml
 
   - path: grpc.yaml
 
 # Déployer une nouvelle version = changer le tag. Toujours un tag fixe (vX.Y.Z), jamais "latest".
 images:
   - name: 10.4.111.200:18443/lantern/player-backend
-    newTag: v1.6.2
-    digest: sha256:5c135abb4f3cb7ccec4ec06c24469543f1111e6d926df75b2aaebeba36500f7f
+    newTag: v1.11.1
+    digest: sha256:e44d93dc27f2ddbf3b6b6c30b398da6300a563014e1a53eeeee79cd1615aec47
 
 # Run after this overlay's patches so the migration targets the same schema.
 replacements:

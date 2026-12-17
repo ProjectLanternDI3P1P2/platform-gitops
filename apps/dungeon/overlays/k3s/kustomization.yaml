@@ -15,13 +15,15 @@ resources:
 
 patches:
   - path: settings.yaml
+  - path: resources.yaml
   - path: rabbitmq.yaml
+  - path: signalr-affinity.yaml
 
 images:
   - name: 10.4.111.200:18443/lantern/backend
     newName: 10.4.111.200:18443/lantern/dungeon-backend
-    newTag: v2.7.0
-    digest: sha256:f61ce83d65fc0a69bfef865fc5ffd4279d1174ddfc70992f67529547881ee652
+    newTag: v2.12.0
+    digest: sha256:8b5c24b47029d916ef58d79e4798a3c1729d068ddc615920381d68f37e5ef7f2
 
 # Run after this overlay's patches so the migration targets the same schema.
 replacements:
