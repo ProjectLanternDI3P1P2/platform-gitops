@@ -48,6 +48,11 @@ spec:
       # US-07 - Kyverno namespace
     - namespace: kyverno
       server: https://kubernetes.default.svc
+
+    # US-07 - Dedicated namespace for Kyverno policy exceptions
+    - namespace: kyverno-exceptions
+      server: https://kubernetes.default.svc
+
   clusterResourceWhitelist:
     - group: ""
       kind: Namespace
