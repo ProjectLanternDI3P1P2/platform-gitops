@@ -12,3 +12,5 @@ spec:
               value: Host=postgres-rw.database.svc.cluster.local;Port=5432;Database=lantern;Username=reward;Search Path=reward;Maximum Pool Size=10
             - name: Grpc__Placeholder__Address
               value: http://player-api.player.svc.cluster.local:8081
+            - name: Grpc__Player__Address
+              value: http://player-api.player.svc.cluster.local:8081
