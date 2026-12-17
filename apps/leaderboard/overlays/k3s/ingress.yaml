@@ -1,5 +1,5 @@
-# Player profiles remain owned by Player. Leaderboard exposes only event-derived
-# statistics, the league table, and operator-gated warehouse rebuilds.
+# Personal statistics, the me alias and operator routes require authentication.
+# public-ingress.yaml handles anonymous ranking and profile reads.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
