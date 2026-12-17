@@ -3,7 +3,10 @@
 # Helm chart: 3.10.0
 # Kyverno version: v1.20.0
 # CA bundle supplied from kube-master-01; trust review required before deployment.
-
+features:
+  policyExceptions:
+    enabled: true
+    namespace: kyverno-exceptions
 global:
   nodeSelector:
     kubernetes.io/os: linux
