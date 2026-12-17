@@ -15,4 +15,3 @@ resources:
   - argocd/applications/devops-kpis.yaml
   - argocd/applications/kyverno.yaml
   - argocd/applications/kyverno-policies.yaml
-  - kyverno-exceptions.yaml

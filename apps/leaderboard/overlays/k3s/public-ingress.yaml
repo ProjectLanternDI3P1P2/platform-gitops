@@ -1,4 +1,6 @@
-# The public site reads this exact route without a player session.
+# The public site reads the ranking and player history anonymously.
+# Only the dedicated public/players subtree is added. The authenticated
+# /players/me/profile and statistics routes stay on the JWT ingress.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -20,11 +22,25 @@ spec:
                 name: leaderboard-api
                 port:
                   name: http
+          - path: /api/leaderboard/v1/public/players
+            pathType: Prefix
+            backend:
+              service:
+                name: leaderboard-api
+                port:
+                  name: http
     - host: groupe7.diiage.org
       http:
         paths:
           - path: /api/leaderboard/v1/public
             pathType: Exact
+            backend:
+              service:
+                name: leaderboard-api
+                port:
+                  name: http
+          - path: /api/leaderboard/v1/public/players
+            pathType: Prefix
             backend:
               service:
                 name: leaderboard-api
