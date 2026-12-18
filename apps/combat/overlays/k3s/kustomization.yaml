@@ -19,8 +19,8 @@ patches:
 images:
   - name: 10.4.111.200:18443/lantern/backend
     newName: 10.4.111.200:18443/lantern/combat-backend
-    newTag: v1.7.0
-    digest: sha256:3c655ffbd5d106a8f4ca2eb971629e0b5e1fea7a4b283feb8ae8bc2bc0d0c750
+    newTag: v1.8.0
+    digest: sha256:e2c62927aa45bf88d3e8ed6a91fa537bb991c72b07cca63877778adc1fc95097
 
 # Run after this overlay's patches so the migration targets the same schema.
 replacements:
