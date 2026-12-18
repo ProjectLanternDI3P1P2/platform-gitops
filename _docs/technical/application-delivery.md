@@ -64,6 +64,23 @@ Remove-Item Env:HARBOR_PULL_USERNAME, Env:HARBOR_PULL_TOKEN
 The script creates only missing namespace secrets. It does not rotate an existing
 database password or place credentials in command arguments, files, or Git.
 
+## Player account deletion
+
+Before Argo CD deploys Player, ensure the `player` namespace exists and run
+the following command from the repository root with the target cluster's kubeconfig.
+
+```powershell
+pwsh -File .\_scripts\bootstrap-player-keycloak-secret.ps1 -KubeConfig '<kubeconfig>'
+```
+
+At the masked prompt, paste the client secret from **Clients → lantern-account-deletion
+→ Credentials** in the Keycloak `lantern` realm. For automation, inject
+`KEYCLOAK_ACCOUNT_DELETION_SECRET` from the secret manager instead.
+
+The script creates `player/keycloak-account-deletion` with the key `client-secret`.
+It leaves existing Secrets unchanged and reports a missing or empty key.
+It does not configure Keycloak or rotate credentials.
+
 ## Deployment order
 
 1. Merge the reusable and promotion workflows in `platform-gitops`.
