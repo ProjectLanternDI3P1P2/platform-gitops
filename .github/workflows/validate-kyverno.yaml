@@ -15,21 +15,49 @@ jobs:
     name: Kyverno workload policy tests
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+
     steps:
       - name: Checkout
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
 
       - name: Install Kyverno CLI
-        uses: kyverno/action-install-cli@v0.2.0
+        uses: kyverno/action-install-cli@fcee92fca5c883169ef9927acf543e0b5fc58289
         with:
           release: 'v1.20.0'
 
       - name: Verify policy tests are present
+        shell: bash
         run: |
-          test -s platform/kyverno/policies/lantern-workload-security.yaml
-          test -s platform/kyverno/tests/kyverno-test.yaml
+          echo "=== Working directory ==="
+          pwd
+
+          echo "=== Kyverno files in Git ==="
+          git ls-files | grep -Ei 'kyverno|workload-security' || true
+
+          echo "=== Checking required files ==="
+
+          missing=0
+
+          for file in \
+            platform/kyverno/policies/lantern-workload-security.yaml \
+            platform/kyverno/tests/kyverno-test.yaml \
+            platform/kyverno/tests/resources.yaml \
+            platform/kyverno/tests/values.yaml
+          do
+            if test -s "$file"; then
+              echo "OK: $file"
+            else
+              echo "::error::Missing or empty file: $file"
+              missing=1
+            fi
+          done
+
+          if [ "$missing" -ne 0 ]; then
+            exit 1
+          fi
+
           kyverno version
 
       - name: Test workload policies
