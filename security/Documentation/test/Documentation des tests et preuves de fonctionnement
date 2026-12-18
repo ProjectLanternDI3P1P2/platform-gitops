@@ -1,0 +1,411 @@
+# Rapport de validation des politiques Kyverno Lantern
+
+**Projet :** Lantern — US-07 (sécurité Kubernetes)  
+**Période des essais :** 15 au 18 décembre 2026  
+**Date du bilan :** 18 décembre 2026  
+**Environnement :** K3s v1.36.4+k3s1, Kyverno v1.20.0 / Helm 3.10.0, Argo CD, Harbor  
+**Objet :** preuves d'installation, d'admission, de non-régression et limites de la validation.
+
+## 1. Synthèse de recette
+
+Les résultats confirment que Kyverno fonctionne sur le périmètre des workloads Lantern : les dix politiques sont chargées, huit refusent les configurations non conformes et deux détectent les écarts sans bloquer les workloads. Les tests CLI automatisés sont verts. Les politiques d'images, rattachées à l'US-15, ont également fait l'objet de vérifications d'intégration distinctes.
+
+| Domaine | Résultat observé | Verdict |
+|---|---|---|
+| Argo CD | kyverno et kyverno-policies Synced / Healthy | Conforme |
+| Disponibilité admission | 3/3 réplicas sur trois workers distincts | Conforme (configuration HA) |
+| Autres contrôleurs | 1/1 chacun | Conforme |
+| CA Kyverno | 150 blocs PEM complets dans chacun des 3 ConfigMaps | Conforme au test PEM/TLS standard |
+| Pull Harbor | 5/5 nœuds testés | Conforme sur ces nœuds |
+| Audit workload | 10 violations détectées ; 1 cas ressources conforme | Conforme |
+| Rapports avant Deny | 23 pass, 0 issue pour chacune des 8 règles candidates | Conforme au relevé |
+| Admission Deny workload | 10/10 : 2 admis + 8 refusés | Conforme |
+| Autogen | 4/4 sur Deployment et CronJob | Conforme |
+| CI Kyverno | 32 résultats réussis, 0 échec | Conforme |
+| Images US-15 | 1 image signée admise ; 3 cas négatifs refusés | Conforme aux cas testés |
+| Provenance | Lecture de .att refusée par Harbor | Non résolu, Audit |
+| Exceptions | Fonction activée ; RBAC du compte dungeon:default refusé | Partiel |
+| Robustesse panne réelle | Pas d'essai de perte d'un contrôleur/webhook | À compléter si exigé |
+
+**Interprétation :** les chiffres des différentes lignes se rapportent à des campagnes différentes et ne doivent pas être additionnés comme un nombre unique de tests. Les données sont des résultats remontés par l'opérateur et le journal GitHub Actions, non une nouvelle exécution effectuée le jour de rédaction.
+
+## 2. Contrôle du déploiement et de la disponibilité
+
+### V01 — Santé du cluster et d'Argo CD
+
+Commandes :
+
+```bash
+kubectl get --raw='/readyz?verbose'
+kubectl get nodes
+kubectl get application kyverno kyverno-policies -n argocd
+kubectl get application kyverno-policies -n argocd \
+  -o jsonpath='Dry Run: {.status.operationState.operation.sync.dryRun}{"\n"}Phase: {.status.operationState.phase}{"\n"}Message: {.status.operationState.message}{"\n"}'
+```
+
+Résultats clés : `readyz check passed` sur master 02 ; six nœuds Ready lors du contrôle final ; les applications étaient Synced / Healthy. Le sync des politiques avait abouti à `Phase: Succeeded`, `successfully synced (all tasks run)`, sans Dry Run renseigné.
+
+### V02 — Contrôleurs Kyverno et PDB
+
+```bash
+kubectl get deployments -n kyverno
+kubectl get pods -n kyverno -o wide
+kubectl get pdb -n kyverno
+```
+
+Extrait du résultat du 17 décembre :
+
+```text
+NAME                            READY   UP-TO-DATE   AVAILABLE
+kyverno-admission-controller    3/3     3            3
+kyverno-background-controller   1/1     1            1
+kyverno-cleanup-controller      1/1     1            1
+kyverno-reports-controller      1/1     1            1
+NAME                           MIN AVAILABLE   ALLOWED DISRUPTIONS
+kyverno-admission-controller   2               1
+```
+
+Les trois pods d'admission étaient répartis sur kube-worker-01, kube-worker-02 et kube-worker-04, avec zéro redémarrage après rollout. Un déploiement intermédiaire avait réduit l'admission à 1/1 malgré un PDB minAvailable=2 ; la configuration a été corrigée. Le contrôle final du 18 décembre confirmait 3/3. Le PDB ne prouve pas une tolérance à une interruption involontaire ; aucune perte de nœud n'est simulée par cette recette.
+
+### V03 — Inventaire des stratégies activées
+
+```bash
+kubectl get validatingpolicies \
+  -o custom-columns='NAME:.metadata.name,ACTIONS:.spec.validationActions,FAILURE-POLICY:.spec.failurePolicy'
+kubectl get imagevalidatingpolicies \
+  -o custom-columns='NAME:.metadata.name,ACTIONS:.spec.validationActions,FAILURE-POLICY:.spec.failurePolicy'
+```
+
+| ValidatingPolicy workload | Mode final | failurePolicy |
+|---|---|---|
+| lantern-disallow-host-namespaces | Deny + Audit | Fail |
+| lantern-disallow-hostpath | Deny + Audit | Fail |
+| lantern-disallow-latest-tag | Deny + Audit | Fail |
+| lantern-disallow-privilege-escalation | Deny + Audit | Fail |
+| lantern-disallow-privileged | Deny + Audit | Fail |
+| lantern-require-non-root | Deny + Audit | Fail |
+| lantern-require-resource-limits | Deny + Audit | Fail |
+| lantern-require-seccomp | Deny + Audit | Fail |
+| lantern-require-application-label | Audit + Warn | Ignore |
+| lantern-require-readonly-rootfs | Audit + Warn | Ignore |
+
+Les dix politiques workload et la règle restrict-lantern-image-registries étaient Ready après le sync du 18 décembre.
+
+## 3. TLS Harbor et authentification
+
+### V04 — Déploiement Ansible et idempotence
+
+Avant correction, les événements des pods t1/t2/t3 signalaient `x509: certificate signed by unknown authority` sur un master. Le master 02 retournait également une erreur TLS 60 avec curl. L'automatisation a été exécutée à partir de `/lantern/ansible` sur l'inventaire k3s combiné.
+
+- Syntax-check et simulation master 02 : aucun échec.
+- Première exécution réelle sur master 02 : 16 tâches OK, 3 changed, 0 failed ; HTTPS /v2/ retournait 401.
+- Deuxième exécution : 15 OK, 0 changed, 0 failed.
+- Après déploiement complémentaire sur cinq nœuds : deuxième récapitulatif 16 OK, 0 changed, 0 failed, 0 unreachable pour chacun des cinq.
+
+```bash
+ansible-playbook -i hosts.ini -i harbor-ca/inventory.ini \
+  harbor-ca/install-harbor-ca.yml --limit kube-master-02 --check
+ansible-playbook -i hosts.ini -i harbor-ca/inventory.ini \
+  harbor-ca/install-harbor-ca.yml --limit kube-master-02
+```
+
+Le retour 401 est attendu sans authentification. Il valide TLS mais ne suffit pas à prouver un pull.
+
+### V05 — Pull réel via containerd
+
+Cinq pods à usage unique, dans dungeon, ont été créés avec le secret harbor-pull existant, un nodeSelector par hostname, imagePullPolicy Always et le digest de dungeon-backend v2.12.0. La commande volontairement inexistante empêchait le lancement de l'application. L'état StartError attendu n'est donc pas un échec du pull.
+
+| Nœud | Événement kubelet | Durée observée |
+|---|---|---:|
+| kube-master-02 | Successfully pulled image | 8,046 s |
+| kube-master-03 | Successfully pulled image | 6,922 s |
+| kube-worker-01 | Successfully pulled image | 380 ms |
+| kube-worker-02 | Successfully pulled image | 421 ms |
+| kube-worker-04 | Successfully pulled image | 276 ms |
+
+Les workers pouvaient disposer de couches en cache ; les événements valident la résolution/pull pour cette image à ce moment, pas le téléchargement intégral de tous les octets. L'image mesurait 104 771 425 octets. Le master 01 reconstruit n'a pas été inclus dans cette campagne.
+
+Reproduction (créer un pod contrôlé dans un namespace autorisé disposant du secret, puis consulter ses événements) :
+
+```bash
+kubectl get events -n dungeon --field-selector \
+  involvedObject.name=harbor-pull-test-kube-master-02 \
+  --sort-by='.lastTimestamp'
+```
+
+Attendu : Pulled, puis StartError si la commande de non-exécution a été utilisée. Nettoyer uniquement les pods de test après collecte des preuves :
+
+```bash
+kubectl get pods -n dungeon -l app=harbor-pull-test -o wide
+# Après vérification des objets sélectionnés :
+kubectl delete pods -n dungeon -l app=harbor-pull-test
+```
+
+### V06 — Bundle TLS dans Kyverno
+
+Les anciens ConfigMaps n'étaient pas lisibles par OpenSSL : 3 en-têtes pour 2 fins de certificats. Après reconstruction, les contrôleurs admission, background et reports ont chacun présenté 150 en-têtes, 150 fins et `PEM OK`. Le bundle admission a répondu HTTP 401 sur Harbor avec curl --cacert. Le montage subPath vers /etc/ssl/certs/ca-certificates.crt a été observé pour les trois contrôleurs. Les logs des cinq dernières minutes ne contenaient pas d'erreur x509, unauthorized ou fatal lors du contrôle final.
+
+Un test TLS strict avec OpenSSL et Python 3.13 a toutefois signalé `Missing Authority Key Identifier` pour le certificat serveur. Le contrôle standard était OK. Ce défaut de conformité PKI reste à traiter indépendamment de la disponibilité observée.
+
+## 4. Campagne Audit des dix politiques workload
+
+L'admission en Audit + Warn devait laisser passer les manifests de test en émettant le message de violation. La requête utilisait `kubectl create --dry-run=server -f -` dans admission-test : aucune ressource permanente n'était créée.
+
+| Cas | Modification du Pod | Avertissement attendu et observé |
+|---|---|---|
+| A01 | privileged=true | lantern-disallow-privileged (et escalation) |
+| A02 | UID 0 / exécution root | lantern-require-non-root |
+| A03 | allowPrivilegeEscalation=true | lantern-disallow-privilege-escalation |
+| A04 | Volume hostPath | lantern-disallow-hostpath |
+| A05 | hostNetwork=true | lantern-disallow-host-namespaces |
+| A06 | seccomp Unconfined | lantern-require-seccomp |
+| A07 | readOnlyRootFilesystem=false | lantern-require-readonly-rootfs |
+| A08 | Aucun label app | lantern-require-application-label |
+| A09 | Tag latest avec digest signé | lantern-disallow-latest-tag |
+| A10 | Limite mémoire manquante | lantern-require-resource-limits |
+| A11 | Requests CPU/mémoire et limite mémoire, sans limite CPU | Aucun avertissement de ressources |
+
+Le script initial retournait `BILAN: 8/8 tests valides`. Les deux violations supplémentaires (latest, ressources) et le cas positif ressources ont été vérifiés séparément. Exemple de message ressources :
+
+```text
+Warning: Policy lantern-require-resource-limits failed:
+Regular and init containers must declare CPU and memory requests
+and memory limits. CPU limits are optional.
+pod/test-resources-invalid created (server dry run)
+```
+
+L'absence de limite CPU est volontairement autorisée. Un rapport initial sur frontend-game indiquait encore l'ancien message CPU/mémoire limits ; après actualisation, les relevés des huit politiques étaient conformes.
+
+### Relevé PolicyReports avant passage en Deny
+
+Pour chacune des huit politiques candidates, le bilan du 18 décembre indiquait 23 PASS et 0 issue, soit 184 résultats de politique réussis (et non 184 objets différents).
+
+```bash
+kubectl get policyreports -A -o json | python3 -c '
+import collections,json,sys
+counts=collections.defaultdict(collections.Counter)
+for report in json.load(sys.stdin)["items"]:
+    for r in report.get("results",[]):
+        if r.get("policy","").startswith("lantern-"):
+            counts[r["policy"]][r.get("result","unknown")]+=1
+for p,c in sorted(counts.items()):
+    print(p,dict(c))
+'
+```
+
+Un PolicyReport est un état de conformité d'une ressource existante, pas un journal exhaustif des requêtes refusées. Les rapports peuvent être différés ; un dry-run ne crée pas de ressource persistante.
+
+## 5. Campagne Deny sur le cluster
+
+Après merge et sync, huit règles étaient en Deny + Audit / Fail. Le test utilisait des Pods dans admission-test, une image postgres:17-alpine autorisée comme exception du registre ou une image dungeon-backend signée par la CI, et un socle conforme.
+
+| Cas | Entrée | Attendu | Observé |
+|---|---|---|---|
+| D01 | Pod conforme sans limite CPU | Admis | Admis |
+| D02 | Pod conforme avec image signée Harbor | Admis | Admis |
+| D03 | privileged=true | Refusé | Refusé : privileged et escalation |
+| D04 | UID 0 | Refusé | Refusé : non-root |
+| D05 | allowPrivilegeEscalation=true | Refusé | Refusé : escalation |
+| D06 | hostPath | Refusé | Refusé : hostpath |
+| D07 | hostNetwork=true | Refusé | Refusé : host-namespaces |
+| D08 | seccomp Unconfined | Refusé | Refusé : seccomp |
+| D09 | Limite mémoire absente | Refusé | Refusé : resource-limits |
+| D10 | Tag latest avec digest signé | Refusé | Refusé : latest-tag |
+
+**Résultat du script : 10/10 tests valides.** Deux admissions, huit refus. Les refus étaient renvoyés par les webhooks Kyverno avec le nom de la politique concernée.
+
+### Reproduction minimale du test positif et du cas ressources négatif
+
+Le script suivant est un exemple de reproduction en mode final ; il compare le code retour et, pour le cas négatif, le nom de la politique. Il ne crée pas de Pod permanent. Exécuter uniquement dans le namespace de recette admission-test déjà autorisé.
+
+```bash
+python3 - <<'PY'
+import copy, json, subprocess
+base = {
+    "apiVersion":"v1", "kind":"Pod",
+    "metadata":{"name":"recette-valid","namespace":"admission-test",
+                "labels":{"app":"kyverno-test"}},
+    "spec":{"restartPolicy":"Never","automountServiceAccountToken":False,
+            "securityContext":{"runAsNonRoot":True,"runAsUser":1000,
+                               "seccompProfile":{"type":"RuntimeDefault"}},
+            "containers":[{"name":"app","image":"postgres:17-alpine",
+                "securityContext":{"allowPrivilegeEscalation":False,
+                  "readOnlyRootFilesystem":True,"capabilities":{"drop":["ALL"]}},
+                "resources":{"requests":{"cpu":"50m","memory":"128Mi"},
+                             "limits":{"memory":"384Mi"}}}]}
+}
+bad = copy.deepcopy(base)
+bad["metadata"]["name"] = "recette-no-memory-limit"
+del bad["spec"]["containers"][0]["resources"]["limits"]
+for pod, expected in [(base,None),(bad,"lantern-require-resource-limits")]:
+    p = subprocess.run(["kubectl","create","--dry-run=server","-f","-"],
+                       input=json.dumps(pod),text=True,capture_output=True)
+    print(p.stdout,p.stderr)
+    ok = p.returncode == 0 if expected is None else (
+         p.returncode != 0 and expected in p.stderr)
+    if not ok: raise SystemExit("ECHEC: " + pod["metadata"]["name"])
+print("2/2 conformes aux attentes")
+PY
+```
+
+Ce script est proposé pour la reprise de recette ; le résultat historique 10/10 correspond au script plus complet exécuté lors de la campagne.
+
+### Observation importante sur failurePolicy
+
+Le cas D04 a été refusé par `vpol.validate.kyverno.svc-ignore`, alors que la politique lantern-require-non-root était configurée Fail. Les webhooks observés comprenaient svc-fail, svc-ignore et svc-fail-finegrained-restrict-lantern-image-registries. Le refus métier est démontré, pas le comportement fail-closed sur toutes les routes lors d'une indisponibilité. Inspecter le mapping effectif avant de déclarer ce dernier point validé.
+
+## 6. Autogen pour les contrôleurs Kubernetes
+
+Les politiques déclarent Autogen pour plusieurs types de contrôleurs. La campagne cluster a testé Deployment et CronJob, en utilisant le même socle conforme que pour les Pods.
+
+| Cas | Workload | Attendu | Résultat |
+|---|---|---|---|
+| G01 | Deployment conforme | Admis | Admis |
+| G02 | Deployment avec privilege escalation | Refusé | Refusé |
+| G03 | CronJob conforme | Admis | Admis |
+| G04 | CronJob avec privilege escalation | Refusé | Refusé |
+
+```text
+BILAN AUTOGEN: 4/4 tests valides
+```
+
+Cette preuve démontre le contrôle des templates de Deployment et CronJob pour cette règle. StatefulSet, DaemonSet et Job n'ont pas fait l'objet d'une campagne dédiée ; la déclaration Autogen ne remplace pas leur validation. L'admission via la sous-ressource ephemeralcontainers mérite également une vérification distincte.
+
+## 7. Intégration avec les politiques d'images US-15
+
+Les tests de cette section vérifient les interactions de Kyverno avec Harbor et Cosign. Ils ne constituent pas une recette exhaustive de l'US-15.
+
+### 7.1 Mode Audit initial
+
+Les quatre Pods t1 à t4 ont été créés dans admission-test. Les rapports observés :
+
+| Cas | Restriction registre | Signature | Provenance |
+|---|---|---|---|
+| t1-signed — dungeon-backend | pass | pass | fail |
+| t2-unsigned — frontend-game | pass | error | error |
+| t3-wrong-key — admission-test | pass | fail | fail |
+| t4-foreign-registry — nginx | fail | pass | pass |
+
+Le pass des politiques d'image sur t4 ne signifie pas que nginx était signé par la CI : l'image étrangère ne relevait pas du contrôle de signature ciblé Harbor. Le contrôle registry est celui qui refuse cette source.
+
+Les Pods étaient initialement en ImagePullBackOff ou CreateContainerConfigError (CA inconnue, secret absent ou image root). Cela ne réfute pas les résultats d'admission : pull et démarrage sont des étapes ultérieures.
+
+### 7.2 Mode Deny et fail-closed sur les erreurs d'images
+
+Après contrôle de l'absence de références Lantern sans digest dans les pods et templates applicatifs (Keycloak inclus), les deux politiques sont passées en Deny + Audit / Fail, la provenance restant Audit / Ignore.
+
+| Cas | Image de test | Résultat observé |
+|---|---|---|
+| I01 | dungeon-backend:v2.12.0 épinglé par digest valide | Admis (server dry run) |
+| I02 | frontend-game non signé | Refusé : Harbor PROJECTPOLICYVIOLATION, image not signed by cosign |
+| I03 | admission-test signé avec mauvaise clé | Refusé : invalid signature when validating ASN.1 encoded signature |
+| I04 | docker.io/library/nginx:1.28-alpine | Refusé : registre non autorisé |
+
+La première tentative I01 avait été faussée par un copier-coller concaténant `test_admission` au digest ; la seconde, correctement formée, a été admise. Seule la seconde est retenue pour le verdict.
+
+I02 démontre que cette erreur de récupération d'image n'a pas permis l'admission. Il ne démontre ni l'absence de tous les contournements ni le fonctionnement en cas de panne réseau générale.
+
+Un test réel dungeon `kyverno-signature-final-check` a confirmé après agrégation : restriction pass, signature pass, provenance fail. Le GET du manifeste .att était refusé par Harbor en raison du statut Error du scanner dans une politique de blocage des vulnérabilités Critical. La présence et la validité cryptographique de l'attestation ne sont donc pas démontrées. Ne pas passer la provenance en Deny tant que ce point n'est pas résolu et validé par l'équipe.
+
+### 7.3 Exceptions
+
+L'activation des flags `--enablePolicyException=true` et `--exceptionNamespace=kyverno-exceptions` a été observée. Le test RBAC `kubectl auth can-i create policyexceptions.policies.kyverno.io -n kyverno-exceptions --as=system:serviceaccount:dungeon:default` a retourné no. Aucune preuve d'un scénario métier d'exception puis retrait n'est disponible ici ; la recette T15.3 reste à documenter par son responsable.
+
+## 8. Validation automatique GitHub Actions
+
+### 8.1 Configuration et historique
+
+Workflow : `.github/workflows/validate-kyverno.yaml` — nom Validate Kyverno ; job Kyverno workload policy tests. Déclenchements prévus : pull_request vers main, push main, workflow_dispatch. Kyverno CLI v1.20.0 installée via kyverno/action-install-cli.
+
+Deux échecs initiaux ont eu lieu avant l'exécution du test : contrôle `test -s platform/kyverno/policies/lantern-workload-security.yaml` / fichiers requis. Un tel contrôle peut échouer si un fichier requis est absent ou vide ; le dossier de fixtures n'avait pas été créé au départ. Les tests ont ensuite été ajoutés et un nouveau run manuel sur main a réussi.
+
+Preuve du 18 décembre 2026 :
+
+- Commit : `f4a7245a1cdfaaf61eef10282a1bc5d720be3f1d`.
+- Événement : workflow_dispatch sur main.
+- Statut : Success ; durée globale affichée 16 s.
+- Commande : `kyverno test platform/kyverno/tests --detailed-results`.
+- Journal : `Test Summary: 32 tests passed and 0 tests failed`.
+
+Les 28 attentes déclarées dans kyverno-test.yaml ont produit 32 lignes de résultat : 27 évaluations effectives conformes aux attentes et 5 exclusions correctement reconnues, dont 4 évaluations du type Pod de base sur des contrôleurs et 1 Pod dans kyverno hors périmètre. Une ligne Pass sur une fixture volontairement non conforme désigne la réussite du test (la violation attendue est détectée), pas la conformité du manifeste.
+
+### 8.2 Détail complet des 32 résultats CLI
+
+| IDs du journal | Ressource / cas | Attente | Résultat |
+|---|---|---|---|
+| 1–10 | pod-compliant ; les dix politiques | Conforme aux 10 | 10 Pass |
+| 11 | pod-privileged | Violation privileged | Pass |
+| 12 | pod-root | Violation non-root | Pass |
+| 13 | pod-escalation | Violation escalation | Pass |
+| 14 | pod-hostpath | Violation hostpath | Pass |
+| 15 | pod-hostnetwork | Violation host-namespaces | Pass |
+| 16 | pod-latest | Violation latest | Pass |
+| 17 | pod-seccomp | Violation seccomp | Pass |
+| 18 | pod-no-memory-limit | Violation resources | Pass |
+| 19 | pod-writable-rootfs | Violation readonly-rootfs | Pass |
+| 20 | pod-no-label | Violation label | Pass |
+| 21 | pod-no-cpu-request | Violation resources | Pass |
+| 22 | pod-no-memory-request | Violation resources | Pass |
+| 23 | pod-init-escalation | Violation escalation initContainer | Pass |
+| 24–25 | deployment-compliant | Exclusion base + conformité autogen | 2 Pass |
+| 26–27 | deployment-escalation | Exclusion base + violation autogen | 2 Pass |
+| 28–29 | cronjob-compliant | Exclusion base + conformité autogen | 2 Pass |
+| 30–31 | cronjob-escalation | Exclusion base + violation autogen | 2 Pass |
+| 32 | pod-outside-scope (kyverno) | Exclusion attendue | Pass |
+
+Total : **32 réussites, 0 échec**.
+
+### 8.3 Rejouer la CI
+
+Depuis un clone du dépôt à jour et avec Kyverno CLI v1.20.0 :
+
+```bash
+test -s platform/kyverno/policies/lantern-workload-security.yaml
+test -s platform/kyverno/tests/kyverno-test.yaml
+kyverno version
+kyverno test platform/kyverno/tests --detailed-results
+```
+
+Sur GitHub : Actions > Validate Kyverno > Run workflow > main. Ouvrir le job puis Test workload policies. Éviter Re-run jobs sur un ancien commit si l'objectif est de tester une correction récente.
+
+L'avertissement de dépréciation Node.js 20 de checkout était non bloquant. La CI valide la logique CEL sur des fixtures, sans cluster ni secret. Elle ne prouve pas le pull, la signature, la disponibilité réseau ou l'admission réelle : ces aspects sont couverts séparément ci-dessus.
+
+## 9. Incidents corrigés et points de vigilance
+
+| Incident / constat | Résolution ou état |
+|---|---|
+| PR #214, fichier de politiques tronqué, échec Kustomize | Selon le compte rendu de l'équipe, PR #220 a restauré le fichier complet. Sync et politiques Ready confirmés. |
+| Bundle PEM incomplet et YAML invalide | Bundle reconstruit ; 150 certificats lisibles par contrôleur ; sync corrigé. |
+| Réplicas admission réduits à 1 | Réglage Helm 3 réplicas, PDB 2 et anti-affinité ; 3/3 observé. |
+| CA absente sur plusieurs nœuds | Playbook Ansible et pull validés sur cinq nœuds. Master 01 reconstruit à contrôler. |
+| Registre sans signature refusé par Harbor | I02 refusé en admission avec failurePolicy Fail. |
+| Absence de CPU limit sur certains workloads | Règle adaptée : requests CPU/mémoire + limite mémoire, CPU limit facultative. |
+| Infra scopes | Exclusion CLI vérifiée pour un Pod kyverno. |
+| Label et readonly rootfs | Maintenus Audit + Warn pour ne pas bloquer les workloads non migrés. |
+
+Les dernières violations observées pour readOnlyRootFilesystem concernaient combat, dungeon, leaderboard, player et rewards, avec des résultats au niveau Pod et Deployment. Une violation de label concernait l'ancien Pod t1-signed. Le passage de ces deux règles en Deny nécessite correction, tests fonctionnels et validation d'équipe. Ne pas confondre un résultat fail de PolicyReport avec un refus en mode Audit.
+
+## 10. Conclusion et critères de clôture
+
+La recette démontre le fonctionnement du moteur, de la détection Audit, du refus des huit politiques bloquantes, de l'Autogen testé et de la CI. Les preuves peuvent être jointes à l'US-07 et à ses tâches T984–T991.
+
+| Point de clôture | État |
+|---|---|
+| T984–T987 : définition, choix, installation et implémentation | Réalisés sur le périmètre documenté |
+| T988 : activation du blocage | 8/10 bloquantes ; accord sur les 2 restantes à formaliser |
+| T989 : tests | Résultats positifs pour les cas décrits ; périmètre complémentaire ci-dessous |
+| T990 : CI | Run manuel main vert ; déclenchement et check requis sur les PR à vérifier si exigés |
+| T991 : documentation | Guide d'installation et présent rapport disponibles |
+
+La protection de main n'a pas été confirmée (accès Settings/Rulesets en 404 pour l'opérateur). Elle peut être confiée à un administrateur, en contrôlant les effets sur les PR de déploiement automatique. Le test de panne réelle et de fail-closed des webhooks, la couverture de tous les contrôleurs/sous-ressources, le pull du master 01 et les écarts Audit demeurent des points à vérifier selon les critères d'acceptation. La décision formelle de clôture appartient à l'équipe.
+
+### Références et éléments de preuve
+
+- Sorties kubectl, Ansible, events, PolicyReports et tests dry-run transmis les 15–18 décembre 2026.
+- Journal GitHub Actions du 18 décembre, commit f4a7245 ; tableau des 32 résultats et Test Summary.
+- Fichiers `platform/kyverno/tests/kyverno-test.yaml`, `resources.yaml`, `values.yaml` et workflow `.github/workflows/validate-kyverno.yaml`.
+- [Dépôt GitOps Lantern](https://github.com/ProjectLanternDI3P1P2/platform-gitops)
+- [Kyverno CLI — tests](https://kyverno.io/docs/kyverno-cli/reference/kyverno_test/)
+- [Kyverno — PolicyReports](https://kyverno.io/docs/guides/reports/)
+- [Kyverno — haute disponibilité](https://kyverno.io/docs/guides/high-availability/)
+- [GitHub — checks requis](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks)
