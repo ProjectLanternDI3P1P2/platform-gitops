@@ -68,9 +68,11 @@ template:
         limits:
           cpu: "2"
           memory: 2Gi
+          ephemeral-storage: 8Gi
         requests:
           cpu: 250m
           memory: 512Mi
+          ephemeral-storage: 2Gi
       securityContext:
         allowPrivilegeEscalation: false
         capabilities:
@@ -139,9 +141,12 @@ template:
         limits:
           cpu: "2"
           memory: 4Gi
+          ephemeral-storage: 20Gi
         requests:
           cpu: 250m
           memory: 1Gi
+          # Reserve node disk capacity for image layers and BuildKit caches.
+          ephemeral-storage: 10Gi
       restartPolicy: Always
       securityContext:
         privileged: true
@@ -155,6 +160,8 @@ template:
       volumeMounts:
       - mountPath: /home/runner/_work
         name: work
+      - mountPath: /var/lib/docker
+        name: docker-data
       - mountPath: /var/run
         name: dind-sock
       - mountPath: /home/runner/externals
@@ -168,6 +175,9 @@ template:
     - emptyDir:
         sizeLimit: 20Gi
       name: work
+    - emptyDir:
+        sizeLimit: 20Gi
+      name: docker-data
     - emptyDir: {}
       name: dind-sock
     - emptyDir: {}
