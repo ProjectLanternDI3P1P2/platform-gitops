@@ -13,5 +13,5 @@ patches:
 # Pin a release that reads public configuration at runtime.
 images:
   - name: 10.4.111.200:18443/lantern/frontend-game
-    newTag: v0.12.0
-    digest: sha256:aff5a95a8bb0d1bdb5eeadaa709c70d7a93e6906a1d6dd9ad754b862b1addbaf
+    newTag: v0.13.0
+    digest: sha256:c89925758b7ccd838c43f7389c896cb88febf785f6a517fc7847f02735748194
