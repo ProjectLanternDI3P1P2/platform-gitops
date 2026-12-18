@@ -1,0 +1,178 @@
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: lantern-workload-security
+policies:
+- ../policies/lantern-workload-security.yaml
+resources:
+- resources.yaml
+variables: values.yaml
+results:
+- isValidatingPolicy: true
+  kind: Pod
+  policy: lantern-disallow-privileged
+  resources:
+  - admission-test/pod-compliant
+  result: pass
+- isValidatingPolicy: true
+  kind: Pod
+  policy: lantern-require-non-root
+  resources:
+  - admission-test/pod-compliant
+  result: pass
+- isValidatingPolicy: true
+  kind: Pod
+  policy: lantern-disallow-privilege-escalation
+  resources:
+  - admission-test/pod-compliant
+  result: pass
+- isValidatingPolicy: true
+  kind: Pod
+  policy: lantern-disallow-hostpath
+  resources:
+  - admission-test/pod-compliant
+  result: pass
+- isValidatingPolicy: true
+  kind: Pod
+  policy: lantern-disallow-host-namespaces
+  resources:
+  - admission-test/pod-compliant
+  result: pass
+- isValidatingPolicy: true
+  kind: Pod
+  policy: lantern-require-resource-limits
+  resources:
+  - admission-test/pod-compliant
+  result: pass
+- isValidatingPolicy: true
+  kind: Pod
+  policy: lantern-disallow-latest-tag
+  resources:
+  - admission-test/pod-compliant
+  result: pass
+- isValidatingPolicy: true
+  kind: Pod
+  policy: lantern-require-seccomp
+  resources:
+  - admission-test/pod-compliant
+  result: pass
+- isValidatingPolicy: true
+  kind: Pod
+  policy: lantern-require-readonly-rootfs
+  resources:
+  - admission-test/pod-compliant
+  result: pass
+- isValidatingPolicy: true
+  kind: Pod
+  policy: lantern-require-application-label
+  resources:
+  - admission-test/pod-compliant
+  result: pass
+- isValidatingPolicy: true
+  kind: Pod
+  policy: lantern-disallow-privileged
+  resources:
+  - admission-test/pod-privileged
+  result: fail
+- isValidatingPolicy: true
+  kind: Pod
+  policy: lantern-require-non-root
+  resources:
+  - admission-test/pod-root
+  result: fail
+- isValidatingPolicy: true
+  kind: Pod
+  policy: lantern-disallow-privilege-escalation
+  resources:
+  - admission-test/pod-escalation
+  result: fail
+- isValidatingPolicy: true
+  kind: Pod
+  policy: lantern-disallow-hostpath
+  resources:
+  - admission-test/pod-hostpath
+  result: fail
+- isValidatingPolicy: true
+  kind: Pod
+  policy: lantern-disallow-host-namespaces
+  resources:
+  - admission-test/pod-hostnetwork
+  result: fail
+- isValidatingPolicy: true
+  kind: Pod
+  policy: lantern-disallow-latest-tag
+  resources:
+  - admission-test/pod-latest
+  result: fail
+- isValidatingPolicy: true
+  kind: Pod
+  policy: lantern-require-seccomp
+  resources:
+  - admission-test/pod-seccomp
+  result: fail
+- isValidatingPolicy: true
+  kind: Pod
+  policy: lantern-require-resource-limits
+  resources:
+  - admission-test/pod-no-memory-limit
+  result: fail
+- isValidatingPolicy: true
+  kind: Pod
+  policy: lantern-require-readonly-rootfs
+  resources:
+  - admission-test/pod-writable-rootfs
+  result: fail
+- isValidatingPolicy: true
+  kind: Pod
+  policy: lantern-require-application-label
+  resources:
+  - admission-test/pod-no-label
+  result: fail
+- isValidatingPolicy: true
+  kind: Pod
+  policy: lantern-require-resource-limits
+  resources:
+  - admission-test/pod-no-cpu-request
+  result: fail
+- isValidatingPolicy: true
+  kind: Pod
+  policy: lantern-require-resource-limits
+  resources:
+  - admission-test/pod-no-memory-request
+  result: fail
+- isValidatingPolicy: true
+  kind: Pod
+  policy: lantern-disallow-privilege-escalation
+  resources:
+  - admission-test/pod-init-escalation
+  result: fail
+- isValidatingPolicy: true
+  kind: Deployment
+  policy: lantern-disallow-privilege-escalation
+  resources:
+  - admission-test/deployment-compliant
+  result: pass
+- isValidatingPolicy: true
+  kind: Deployment
+  policy: lantern-disallow-privilege-escalation
+  resources:
+  - admission-test/deployment-escalation
+  result: fail
+- isValidatingPolicy: true
+  kind: CronJob
+  policy: lantern-disallow-privilege-escalation
+  resources:
+  - admission-test/cronjob-compliant
+  result: pass
+- isValidatingPolicy: true
+  kind: CronJob
+  policy: lantern-disallow-privilege-escalation
+  resources:
+  - admission-test/cronjob-escalation
+  result: fail
+- isValidatingPolicy: true
+  kind: Pod
+  policy: lantern-disallow-privilege-escalation
+  resources:
+  - kyverno/pod-outside-scope
+  result: skip
