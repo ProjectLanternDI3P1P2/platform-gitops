@@ -333,11 +333,13 @@ spec:
     - expression: >-
         variables.regularContainers.all(c,
           has(c.resources) &&
+          has(c.resources.requests) &&
+          'cpu' in c.resources.requests &&
+          'memory' in c.resources.requests &&
           has(c.resources.limits) &&
-          'cpu' in c.resources.limits &&
           'memory' in c.resources.limits
         )
-      message: Regular and init containers must declare CPU and memory limits.
+      message: Regular and init containers must declare CPU and memory requests and memory limits. CPU limits are optional.
 
 ---
 apiVersion: policies.kyverno.io/v1
