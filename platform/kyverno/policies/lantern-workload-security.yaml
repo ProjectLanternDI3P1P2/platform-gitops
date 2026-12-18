@@ -1,9 +1,9 @@
-# US-07 / T987 — staged workload hardening, AUDIT ONLY
+# US-07 / T987-T988 — staged workload hardening: 8 Deny + Audit, 2 Audit + Warn
 # Scope: the same eight namespaces as restrict-lantern-image-registries.
 # Infrastructure namespaces intentionally excluded from this first rollout.
-# Review policy reports and validate CEL/autogen on installed Kyverno before Deny.
+# Review policy reports; validate Deny with server-side dry-run tests after sync.
 # Image registry/signature/provenance policies remain in verify-lantern-images.yaml.
-# Resource limits: regular/init containers only; ephemeral containers cannot declare limits.
+# Resources: CPU and memory requests and memory limits required; CPU limits optional. Regular/init containers only.
 # Label convention: transitional acceptance of app.kubernetes.io/name or app; confirm with team.
 apiVersion: policies.kyverno.io/v1
 kind: ValidatingPolicy
@@ -14,9 +14,9 @@ metadata:
     policies.kyverno.io/severity: critical
 spec:
   validationActions:
+    - Deny
     - Audit
-    - Warn
-  failurePolicy: Ignore
+  failurePolicy: Fail
   evaluation:
     admission:
       enabled: true
@@ -70,9 +70,9 @@ metadata:
     policies.kyverno.io/severity: critical
 spec:
   validationActions:
+    - Deny
     - Audit
-    - Warn
-  failurePolicy: Ignore
+  failurePolicy: Fail
   evaluation:
     admission:
       enabled: true
@@ -131,9 +131,9 @@ metadata:
     policies.kyverno.io/severity: critical
 spec:
   validationActions:
+    - Deny
     - Audit
-    - Warn
-  failurePolicy: Ignore
+  failurePolicy: Fail
   evaluation:
     admission:
       enabled: true
@@ -187,9 +187,9 @@ metadata:
     policies.kyverno.io/severity: critical
 spec:
   validationActions:
+    - Deny
     - Audit
-    - Warn
-  failurePolicy: Ignore
+  failurePolicy: Fail
   evaluation:
     admission:
       enabled: true
@@ -237,9 +237,9 @@ metadata:
     policies.kyverno.io/severity: critical
 spec:
   validationActions:
+    - Deny
     - Audit
-    - Warn
-  failurePolicy: Ignore
+  failurePolicy: Fail
   evaluation:
     admission:
       enabled: true
@@ -289,9 +289,9 @@ metadata:
     policies.kyverno.io/severity: high
 spec:
   validationActions:
+    - Deny
     - Audit
-    - Warn
-  failurePolicy: Ignore
+  failurePolicy: Fail
   evaluation:
     admission:
       enabled: true
@@ -351,9 +351,9 @@ metadata:
     policies.kyverno.io/severity: high
 spec:
   validationActions:
+    - Deny
     - Audit
-    - Warn
-  failurePolicy: Ignore
+  failurePolicy: Fail
   evaluation:
     admission:
       enabled: true
@@ -411,9 +411,9 @@ metadata:
     policies.kyverno.io/severity: high
 spec:
   validationActions:
+    - Deny
     - Audit
-    - Warn
-  failurePolicy: Ignore
+  failurePolicy: Fail
   evaluation:
     admission:
       enabled: true
