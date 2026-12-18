@@ -18,6 +18,16 @@ patches:
   - path: resources.yaml
   - path: rabbitmq.yaml
   - path: signalr-affinity.yaml
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: api
+      spec:
+        template:
+          metadata:
+            annotations:
+              kubectl.kubernetes.io/restartedAt: "2026-12-18T14:47:16Z"
 
 images:
   - name: 10.4.111.200:18443/lantern/backend
