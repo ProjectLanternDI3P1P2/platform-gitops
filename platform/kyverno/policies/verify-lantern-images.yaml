@@ -1,321 +1,49 @@
-# US-07 / T987 — staged workload hardening, AUDIT ONLY
-# Scope: the same eight namespaces as restrict-lantern-image-registries.
-# Infrastructure namespaces intentionally excluded from this first rollout.
-# Review policy reports and validate CEL/autogen on installed Kyverno before Deny.
-# Image registry/signature/provenance policies remain in verify-lantern-images.yaml.
-# Resource limits: regular/init containers only; ephemeral containers cannot declare limits.
-# Label convention: transitional acceptance of app.kubernetes.io/name or app; confirm with team.
-apiVersion: policies.kyverno.io/v1
-kind: ValidatingPolicy
-metadata:
-  name: lantern-disallow-privileged
-  annotations:
-    policies.kyverno.io/category: Workload security
-    policies.kyverno.io/severity: critical
-spec:
-  validationActions:
-    - Audit
-    - Warn
-  failurePolicy: Ignore
-  evaluation:
-    admission:
-      enabled: true
-    background:
-      enabled: true
-  matchConstraints:
-    namespaceSelector:
-      matchExpressions:
-        - key: kubernetes.io/metadata.name
-          operator: In
-          values:
-            - combat
-            - dungeon
-            - frontend-game
-            - frontend-public
-            - leaderboard
-            - player
-            - rewards
-            - admission-test
-    resourceRules:
-      - apiGroups: [""]
-        apiVersions: ["v1"]
-        operations: [CREATE, UPDATE]
-        resources: [pods]
-  autogen:
-    podControllers:
-      controllers:
-        - deployments
-        - statefulsets
-        - daemonsets
-        - jobs
-        - cronjobs
-  variables:
-    - name: allContainers
-      expression: >-
-        object.spec.containers +
-        (has(object.spec.initContainers) ? object.spec.initContainers : []) +
-        (has(object.spec.ephemeralContainers) ? object.spec.ephemeralContainers : [])
-  validations:
-    - expression: >-
-        variables.allContainers.all(c, !c.?securityContext.?privileged.orValue(false))
-      message: Privileged containers are forbidden.
+# Lantern image admission policies
+# US-07 / US-15
+# Kyverno v1.20.0 - CEL policies
+# Initial rollout: Audit mode
+# Switch to Deny only after successful validation.
 
----
-apiVersion: policies.kyverno.io/v1
-kind: ValidatingPolicy
-metadata:
-  name: lantern-require-non-root
-  annotations:
-    policies.kyverno.io/category: Workload security
-    policies.kyverno.io/severity: critical
-spec:
-  validationActions:
-    - Audit
-    - Warn
-  failurePolicy: Ignore
-  evaluation:
-    admission:
-      enabled: true
-    background:
-      enabled: true
-  matchConstraints:
-    namespaceSelector:
-      matchExpressions:
-        - key: kubernetes.io/metadata.name
-          operator: In
-          values:
-            - combat
-            - dungeon
-            - frontend-game
-            - frontend-public
-            - leaderboard
-            - player
-            - rewards
-            - admission-test
-    resourceRules:
-      - apiGroups: [""]
-        apiVersions: ["v1"]
-        operations: [CREATE, UPDATE]
-        resources: [pods]
-  autogen:
-    podControllers:
-      controllers:
-        - deployments
-        - statefulsets
-        - daemonsets
-        - jobs
-        - cronjobs
-  variables:
-    - name: allContainers
-      expression: >-
-        object.spec.containers +
-        (has(object.spec.initContainers) ? object.spec.initContainers : []) +
-        (has(object.spec.ephemeralContainers) ? object.spec.ephemeralContainers : [])
-  validations:
-    - expression: >-
-        variables.allContainers.all(c,
-          c.?securityContext.?runAsNonRoot.orValue(
-            object.spec.?securityContext.?runAsNonRoot.orValue(false)) &&
-          c.?securityContext.?runAsUser.orValue(
-            object.spec.?securityContext.?runAsUser.orValue(1)) != 0
-        )
-      message: Containers must require non-root execution and must not explicitly request UID 0.
+# ============================================================
+# POLICY 1 - Verify Cosign image signatures
+# ============================================================
 
----
 apiVersion: policies.kyverno.io/v1
-kind: ValidatingPolicy
+kind: ImageValidatingPolicy
 metadata:
-  name: lantern-disallow-privilege-escalation
+  name: verify-lantern-images
   annotations:
-    policies.kyverno.io/category: Workload security
-    policies.kyverno.io/severity: critical
-spec:
-  validationActions:
-    - Audit
-    - Warn
-  failurePolicy: Ignore
-  evaluation:
-    admission:
-      enabled: true
-    background:
-      enabled: true
-  matchConstraints:
-    namespaceSelector:
-      matchExpressions:
-        - key: kubernetes.io/metadata.name
-          operator: In
-          values:
-            - combat
-            - dungeon
-            - frontend-game
-            - frontend-public
-            - leaderboard
-            - player
-            - rewards
-            - admission-test
-    resourceRules:
-      - apiGroups: [""]
-        apiVersions: ["v1"]
-        operations: [CREATE, UPDATE]
-        resources: [pods]
-  autogen:
-    podControllers:
-      controllers:
-        - deployments
-        - statefulsets
-        - daemonsets
-        - jobs
-        - cronjobs
-  variables:
-    - name: allContainers
-      expression: >-
-        object.spec.containers +
-        (has(object.spec.initContainers) ? object.spec.initContainers : []) +
-        (has(object.spec.ephemeralContainers) ? object.spec.ephemeralContainers : [])
-  validations:
-    - expression: >-
-        variables.allContainers.all(c, !c.?securityContext.?allowPrivilegeEscalation.orValue(true))
-      message: Containers must set allowPrivilegeEscalation to false.
-
----
-apiVersion: policies.kyverno.io/v1
-kind: ValidatingPolicy
-metadata:
-  name: lantern-disallow-hostpath
-  annotations:
-    policies.kyverno.io/category: Workload security
-    policies.kyverno.io/severity: critical
-spec:
-  validationActions:
-    - Audit
-    - Warn
-  failurePolicy: Ignore
-  evaluation:
-    admission:
-      enabled: true
-    background:
-      enabled: true
-  matchConstraints:
-    namespaceSelector:
-      matchExpressions:
-        - key: kubernetes.io/metadata.name
-          operator: In
-          values:
-            - combat
-            - dungeon
-            - frontend-game
-            - frontend-public
-            - leaderboard
-            - player
-            - rewards
-            - admission-test
-    resourceRules:
-      - apiGroups: [""]
-        apiVersions: ["v1"]
-        operations: [CREATE, UPDATE]
-        resources: [pods]
-  autogen:
-    podControllers:
-      controllers:
-        - deployments
-        - statefulsets
-        - daemonsets
-        - jobs
-        - cronjobs
-  validations:
-    - expression: >-
-        object.spec.?volumes.orValue([]).all(v, !has(v.hostPath))
-      message: hostPath volumes are forbidden.
-
----
-apiVersion: policies.kyverno.io/v1
-kind: ValidatingPolicy
-metadata:
-  name: lantern-disallow-host-namespaces
-  annotations:
-    policies.kyverno.io/category: Workload security
-    policies.kyverno.io/severity: critical
-spec:
-  validationActions:
-    - Audit
-    - Warn
-  failurePolicy: Ignore
-  evaluation:
-    admission:
-      enabled: true
-    background:
-      enabled: true
-  matchConstraints:
-    namespaceSelector:
-      matchExpressions:
-        - key: kubernetes.io/metadata.name
-          operator: In
-          values:
-            - combat
-            - dungeon
-            - frontend-game
-            - frontend-public
-            - leaderboard
-            - player
-            - rewards
-            - admission-test
-    resourceRules:
-      - apiGroups: [""]
-        apiVersions: ["v1"]
-        operations: [CREATE, UPDATE]
-        resources: [pods]
-  autogen:
-    podControllers:
-      controllers:
-        - deployments
-        - statefulsets
-        - daemonsets
-        - jobs
-        - cronjobs
-  validations:
-    - expression: >-
-        !object.spec.?hostNetwork.orValue(false) &&
-        !object.spec.?hostPID.orValue(false) &&
-        !object.spec.?hostIPC.orValue(false)
-      message: Sharing host network, PID or IPC namespaces is forbidden.
-
----
-apiVersion: policies.kyverno.io/v1
-kind: ValidatingPolicy
-metadata:
-  name: lantern-require-resource-limits
-  annotations:
-    policies.kyverno.io/category: Workload security
+    policies.kyverno.io/title: Verify Lantern image signatures
+    policies.kyverno.io/category: Supply chain
     policies.kyverno.io/severity: high
+    policies.kyverno.io/subject: Pod
+    policies.kyverno.io/description: >-
+      Images from the Lantern Harbor project must be signed
+      with the trusted CI Cosign signing key.
+
 spec:
   validationActions:
+    - Deny
     - Audit
-    - Warn
-  failurePolicy: Ignore
+
+  failurePolicy: Fail
+
+  webhookConfiguration:
+    timeoutSeconds: 30
+
   evaluation:
     admission:
       enabled: true
     background:
-      enabled: true
+      enabled: false
+
   matchConstraints:
-    namespaceSelector:
-      matchExpressions:
-        - key: kubernetes.io/metadata.name
-          operator: In
-          values:
-            - combat
-            - dungeon
-            - frontend-game
-            - frontend-public
-            - leaderboard
-            - player
-            - rewards
-            - admission-test
     resourceRules:
       - apiGroups: [""]
         apiVersions: ["v1"]
         operations: [CREATE, UPDATE]
         resources: [pods]
+
   autogen:
     podControllers:
       controllers:
@@ -324,39 +52,196 @@ spec:
         - daemonsets
         - jobs
         - cronjobs
+
+  matchImageReferences:
+    - glob: "10.4.111.200:18443/lantern/*"
+
+  credentials:
+    allowInsecureRegistry: false
+    secrets:
+      - kyverno-harbor-pull
+
+  validationConfigurations:
+    mutateDigest: false
+    verifyDigest: true
+    required: true
+
+  attestors:
+    - name: lanternCI
+      cosign:
+        key:
+          data: |-
+            -----BEGIN PUBLIC KEY-----
+            MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEuzJkzYykYXv2YxnlsN1cMQeT2P3+
+            I8YGkReMBpnrseyZKWJLQ+GEd0hcGiWbt99YmClZd55L7kXBDnvyoAjdkQ==
+            -----END PUBLIC KEY-----
+        ctlog:
+          insecureIgnoreTlog: true
+          insecureIgnoreSCT: true
+
+  # Include regular, init and ephemeral container images.
   variables:
-    - name: regularContainers
+    - name: allImages
       expression: >-
-        object.spec.containers +
-        (has(object.spec.initContainers) ? object.spec.initContainers : [])
+        images.containers +
+        images.?initContainers.orValue([]) +
+        images.?ephemeralContainers.orValue([])
+
   validations:
     - expression: >-
-        variables.regularContainers.all(c,
-          has(c.resources) &&
-          has(c.resources.limits) &&
-          'cpu' in c.resources.limits &&
-          'memory' in c.resources.limits
-        )
-      message: Regular and init containers must declare CPU and memory limits.
+        variables.allImages.map(img,
+          verifyImageSignatures(img, [attestors.lanternCI])
+        ).all(result, result > 0)
+      message: >-
+        Lantern image signature verification failed.
+        Images must be signed with the trusted CI Cosign key.
 
 ---
+
+# ============================================================
+# POLICY 2 - Verify signed SLSA provenance attestations
+# ============================================================
+
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
+metadata:
+  name: verify-lantern-provenance
+  annotations:
+    policies.kyverno.io/title: Verify Lantern SLSA provenance
+    policies.kyverno.io/category: Supply chain
+    policies.kyverno.io/severity: high
+    policies.kyverno.io/subject: Pod
+    policies.kyverno.io/description: >-
+      Lantern images must carry a signed SLSA v0.2
+      provenance attestation, except in the keycloak namespace.
+
+spec:
+  validationActions:
+    - Audit
+
+  failurePolicy: Ignore
+
+  webhookConfiguration:
+    timeoutSeconds: 30
+
+  evaluation:
+    admission:
+      enabled: true
+    background:
+      enabled: false
+
+  # Keycloak images are signed but have no provenance yet.
+  # Remove this exception once provenance is available.
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values:
+            - keycloak
+
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+
+  autogen:
+    podControllers:
+      controllers:
+        - deployments
+        - statefulsets
+        - daemonsets
+        - jobs
+        - cronjobs
+
+  matchImageReferences:
+    - glob: "10.4.111.200:18443/lantern/*"
+
+  credentials:
+    allowInsecureRegistry: false
+    secrets:
+      - kyverno-harbor-pull
+
+  validationConfigurations:
+    mutateDigest: false
+    verifyDigest: false
+    required: true
+
+  attestors:
+    - name: lanternCI
+      cosign:
+        key:
+          data: |-
+            -----BEGIN PUBLIC KEY-----
+            MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEuzJkzYykYXv2YxnlsN1cMQeT2P3+
+            I8YGkReMBpnrseyZKWJLQ+GEd0hcGiWbt99YmClZd55L7kXBDnvyoAjdkQ==
+            -----END PUBLIC KEY-----
+        ctlog:
+          insecureIgnoreTlog: true
+          insecureIgnoreSCT: true
+
+  attestations:
+    - name: slsaProvenance
+      intoto:
+        type: https://slsa.dev/provenance/v0.2
+
+  # Include regular, init and ephemeral container images.
+  variables:
+    - name: allImages
+      expression: >-
+        images.containers +
+        images.?initContainers.orValue([]) +
+        images.?ephemeralContainers.orValue([])
+
+  validations:
+    - expression: >-
+        variables.allImages.map(img,
+          verifyAttestationSignatures(
+            img,
+            attestations.slsaProvenance,
+            [attestors.lanternCI]
+          )
+        ).all(result, result > 0)
+      message: >-
+        Lantern image provenance verification failed.
+        A signed SLSA v0.2 provenance attestation is required.
+
+---
+
+# ============================================================
+# POLICY 3 - Restrict allowed container registries
+# ============================================================
+
 apiVersion: policies.kyverno.io/v1
 kind: ValidatingPolicy
 metadata:
-  name: lantern-disallow-latest-tag
+  name: restrict-lantern-image-registries
   annotations:
-    policies.kyverno.io/category: Workload security
+    policies.kyverno.io/title: Restrict Lantern image registries
+    policies.kyverno.io/category: Supply chain
     policies.kyverno.io/severity: high
+    policies.kyverno.io/subject: Pod
+    policies.kyverno.io/description: >-
+      Application namespaces may only use images from the
+      Lantern Harbor project, except approved database images.
+
 spec:
   validationActions:
+    - Deny
     - Audit
-    - Warn
-  failurePolicy: Ignore
+
+  failurePolicy: Fail
+
+  webhookConfiguration:
+    timeoutSeconds: 30
+
   evaluation:
     admission:
       enabled: true
     background:
-      enabled: true
+      enabled: false
+
   matchConstraints:
     namespaceSelector:
       matchExpressions:
@@ -371,11 +256,13 @@ spec:
             - player
             - rewards
             - admission-test
+
     resourceRules:
       - apiGroups: [""]
         apiVersions: ["v1"]
         operations: [CREATE, UPDATE]
         resources: [pods]
+
   autogen:
     podControllers:
       controllers:
@@ -384,189 +271,32 @@ spec:
         - daemonsets
         - jobs
         - cronjobs
+
   variables:
     - name: allContainers
       expression: >-
         object.spec.containers +
-        (has(object.spec.initContainers) ? object.spec.initContainers : []) +
-        (has(object.spec.ephemeralContainers) ? object.spec.ephemeralContainers : [])
-  validations:
-    - expression: >-
-        variables.allContainers.all(c,
-          !c.image.matches('(^|/)[^/:@]+:latest(@|$)') &&
-          (c.image.contains('@sha256:') ||
-           c.image.matches('(^|/)[^/:@]+:[^/:@]+$'))
-        )
-      message: Images must use an explicit non-latest tag or SHA-256 digest; latest is forbidden.
+        (has(object.spec.initContainers)
+          ? object.spec.initContainers
+          : []) +
+        (has(object.spec.ephemeralContainers)
+          ? object.spec.ephemeralContainers
+          : [])
 
----
-apiVersion: policies.kyverno.io/v1
-kind: ValidatingPolicy
-metadata:
-  name: lantern-require-seccomp
-  annotations:
-    policies.kyverno.io/category: Workload security
-    policies.kyverno.io/severity: high
-spec:
-  validationActions:
-    - Audit
-    - Warn
-  failurePolicy: Ignore
-  evaluation:
-    admission:
-      enabled: true
-    background:
-      enabled: true
-  matchConstraints:
-    namespaceSelector:
-      matchExpressions:
-        - key: kubernetes.io/metadata.name
-          operator: In
-          values:
-            - combat
-            - dungeon
-            - frontend-game
-            - frontend-public
-            - leaderboard
-            - player
-            - rewards
-            - admission-test
-    resourceRules:
-      - apiGroups: [""]
-        apiVersions: ["v1"]
-        operations: [CREATE, UPDATE]
-        resources: [pods]
-  autogen:
-    podControllers:
-      controllers:
-        - deployments
-        - statefulsets
-        - daemonsets
-        - jobs
-        - cronjobs
-  variables:
-    - name: allContainers
-      expression: >-
-        object.spec.containers +
-        (has(object.spec.initContainers) ? object.spec.initContainers : []) +
-        (has(object.spec.ephemeralContainers) ? object.spec.ephemeralContainers : [])
   validations:
     - expression: >-
-        variables.allContainers.all(c,
-          c.?securityContext.?seccompProfile.?type.orValue(
-            object.spec.?securityContext.?seccompProfile.?type.orValue('Unconfined')
-          ) in ['RuntimeDefault', 'Localhost']
+        variables.allContainers.all(container,
+          container.image.startsWith(
+            '10.4.111.200:18443/lantern/'
+          ) ||
+          container.image in [
+            'postgres:17-alpine',
+            'mongo:7.0'
+          ]
         )
-      message: Containers must use RuntimeDefault or Localhost seccomp.
-
----
-apiVersion: policies.kyverno.io/v1
-kind: ValidatingPolicy
-metadata:
-  name: lantern-require-readonly-rootfs
-  annotations:
-    policies.kyverno.io/category: Workload security
-    policies.kyverno.io/severity: high
-spec:
-  validationActions:
-    - Audit
-    - Warn
-  failurePolicy: Ignore
-  evaluation:
-    admission:
-      enabled: true
-    background:
-      enabled: true
-  matchConstraints:
-    namespaceSelector:
-      matchExpressions:
-        - key: kubernetes.io/metadata.name
-          operator: In
-          values:
-            - combat
-            - dungeon
-            - frontend-game
-            - frontend-public
-            - leaderboard
-            - player
-            - rewards
-            - admission-test
-    resourceRules:
-      - apiGroups: [""]
-        apiVersions: ["v1"]
-        operations: [CREATE, UPDATE]
-        resources: [pods]
-  autogen:
-    podControllers:
-      controllers:
-        - deployments
-        - statefulsets
-        - daemonsets
-        - jobs
-        - cronjobs
-  variables:
-    - name: allContainers
-      expression: >-
-        object.spec.containers +
-        (has(object.spec.initContainers) ? object.spec.initContainers : []) +
-        (has(object.spec.ephemeralContainers) ? object.spec.ephemeralContainers : [])
-  validations:
-    - expression: >-
-        variables.allContainers.all(c, c.?securityContext.?readOnlyRootFilesystem.orValue(false))
-      message: Containers must set readOnlyRootFilesystem to true.
-
----
-apiVersion: policies.kyverno.io/v1
-kind: ValidatingPolicy
-metadata:
-  name: lantern-require-application-label
-  annotations:
-    policies.kyverno.io/category: Workload security
-    policies.kyverno.io/severity: medium
-spec:
-  validationActions:
-    - Audit
-    - Warn
-  failurePolicy: Ignore
-  evaluation:
-    admission:
-      enabled: true
-    background:
-      enabled: true
-  matchConstraints:
-    namespaceSelector:
-      matchExpressions:
-        - key: kubernetes.io/metadata.name
-          operator: In
-          values:
-            - combat
-            - dungeon
-            - frontend-game
-            - frontend-public
-            - leaderboard
-            - player
-            - rewards
-            - admission-test
-    resourceRules:
-      - apiGroups: [""]
-        apiVersions: ["v1"]
-        operations: [CREATE, UPDATE]
-        resources: [pods]
-  autogen:
-    podControllers:
-      controllers:
-        - deployments
-        - statefulsets
-        - daemonsets
-        - jobs
-        - cronjobs
-  validations:
-    - expression: >-
-        has(object.metadata.labels) &&
-        (
-          ('app.kubernetes.io/name' in object.metadata.labels &&
-           size(object.metadata.labels['app.kubernetes.io/name']) > 0) ||
-          ('app' in object.metadata.labels &&
-           size(object.metadata.labels['app']) > 0)
-        )
-      message: A non-empty app.kubernetes.io/name or app label is required.
+      message: >-
+        Image refused by the Lantern image admission policy:
+        application pods must use images from
+        10.4.111.200:18443/lantern/.
+        Approved database exceptions: postgres:17-alpine and mongo:7.0.
+        See _docs/technical/image-admission-runbook.md.
