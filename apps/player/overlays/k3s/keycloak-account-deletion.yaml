@@ -1,0 +1,22 @@
+# Créer le Secret dans le namespace player avant la synchronisation Argo CD.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: player-api
+spec:
+  template:
+    spec:
+      containers:
+        - name: player-api
+          env:
+            - name: KeycloakAccountDeletion__BaseAddress
+              value: http://keycloak.keycloak.svc.cluster.local:8080/auth
+            - name: KeycloakAccountDeletion__Realm
+              value: lantern
+            - name: KeycloakAccountDeletion__ClientId
+              value: lantern-account-deletion
+            - name: KeycloakAccountDeletion__ClientSecret
+              valueFrom:
+                secretKeyRef:
+                  name: keycloak-account-deletion
+                  key: client-secret

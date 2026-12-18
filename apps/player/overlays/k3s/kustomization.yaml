@@ -18,6 +18,7 @@ patches:
   # Base PostgreSQL partagée (ADR-005).
   - path: shared-database.yaml
 
+  - path: keycloak-account-deletion.yaml
   - path: rabbitmq.yaml
   - path: signalr-affinity.yaml
   - path: signalr-redis.yaml
