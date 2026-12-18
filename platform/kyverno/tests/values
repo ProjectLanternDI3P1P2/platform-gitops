@@ -1,0 +1,24 @@
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Value
+metadata:
+  name: workload-test-context
+namespaceSelector:
+- name: admission-test
+  labels:
+    kubernetes.io/metadata.name: admission-test
+- name: kyverno
+  labels:
+    kubernetes.io/metadata.name: kyverno
+namespaces:
+- apiVersion: v1
+  kind: Namespace
+  metadata:
+    name: admission-test
+    labels:
+      kubernetes.io/metadata.name: admission-test
+- apiVersion: v1
+  kind: Namespace
+  metadata:
+    name: kyverno
+    labels:
+      kubernetes.io/metadata.name: kyverno
