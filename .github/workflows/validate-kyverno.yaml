@@ -1,0 +1,36 @@
+name: Validate Kyverno
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  kyverno-tests:
+    name: Kyverno workload policy tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Install Kyverno CLI
+        uses: kyverno/action-install-cli@v0.2.0
+        with:
+          release: 'v1.20.0'
+
+      - name: Verify policy tests are present
+        run: |
+          test -s platform/kyverno/policies/lantern-workload-security.yaml
+          test -s platform/kyverno/tests/kyverno-test.yaml
+          kyverno version
+
+      - name: Test workload policies
+        run: kyverno test platform/kyverno/tests --detailed-results
