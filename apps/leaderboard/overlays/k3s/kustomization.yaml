@@ -22,8 +22,8 @@ patches:
 images:
   - name: 10.4.111.200:18443/lantern/backend
     newName: 10.4.111.200:18443/lantern/leaderboard-backend
-    newTag: v2.6.0
-    digest: sha256:221c59eca93679c0199608c2e94fe073c1ba7d320a60cce0692188dd6f50e654
+    newTag: v2.7.0
+    digest: sha256:d2d3cdb95c8cbf779254a26ecb8640e4131a57dc60efac2388e71c238a1b8de8
 
 # Run after this overlay's patches so the migration targets the same schema.
 replacements:
