@@ -1,0 +1,47 @@
+"""Queue health behaviour, using local RabbitMQ scrape samples."""
+
+from contextlib import redirect_stdout
+from io import StringIO
+import unittest
+
+from queue_health import CONSUMERS, QUEUES, check
+
+
+def scrape(changes=None, prefix="rabbitmq_"):
+    changes = changes or {}
+    for queue in QUEUES:
+        depth, readers = changes.get(queue, (0, int(queue in CONSUMERS)))
+        yield f'{prefix}queue_messages{{queue="{queue}",vhost="/"}} {depth}\n'
+        yield f'{prefix}queue_consumers{{vhost="/",queue="{queue}"}} {readers}\n'
+
+
+class HealthTests(unittest.TestCase):
+    def assert_status(self, lines, status, match, **options):
+        with redirect_stdout(StringIO()) as output:
+            self.assertEqual(status, check(lines, **options))
+        self.assertIn(match, output.getvalue())
+
+    def test_idle_queues_and_multiple_workers_are_healthy(self):
+        for prefix in ("rabbitmq_", "rabbitmq_detailed_"):
+            lines = list(scrape({"leaderboard.raw-events": (0, 3)}, prefix))
+            lines.append(f'{prefix}queue_messages{{vhost="other",queue="leaderboard.raw-events"}} 9999')
+            self.assert_status(lines, 0, "OK leaderboard.raw-events ", max_depth=0)
+
+    def test_raw_consumer_down_keeps_reporting_reward(self):
+        lines = list(scrape({"leaderboard.raw-events": (12, 0)}))
+        self.assert_status(lines, 1, "ALERT leaderboard.raw-events ")
+        self.assert_status(lines, 1, "OK reward.combat-resolved ")
+
+    def test_rejected_messages_and_unexpected_dlq_readers(self):
+        for sample in ((1, 0), (0, 1)):
+            self.assert_status(scrape({"player.level-up.dead": sample}), 1, "ALERT player.level-up.dead ")
+
+    def test_backlog_limit(self):
+        lines = list(scrape({"leaderboard.combat-xp": (5, 1)}))
+        self.assert_status(lines, 0, "OK leaderboard.combat-xp ", max_depth=5)
+        self.assert_status(lines, 1, "ALERT leaderboard.combat-xp ", max_depth=4)
+
+    def test_incomplete_or_corrupt_metrics_never_pass(self):
+        lines = list(scrape())
+        for data in ([], lines[:-1], lines + lines, scrape({"player.level-up": ("NaN", 1)})):
+            self.assert_status(data, 2, "UNKNOWN")

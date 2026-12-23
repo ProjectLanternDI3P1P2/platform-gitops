@@ -50,6 +50,9 @@
 
 ## Progression en cours de partie
 
+Pour valider les liaisons et contrôler les consommateurs, les files de rejet et les retards,
+suivre la [procédure de contrôle de la collecte](../../observability/statistics/README.md).
+
 | Exchange | Clé | File | Consommateur |
 | --- | --- | --- | --- |
 | `dungeon.progression` | `dungeon.combat-resolved.v1` | `reward.combat-resolved` | Rewards |
