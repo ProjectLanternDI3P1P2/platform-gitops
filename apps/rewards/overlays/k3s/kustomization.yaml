@@ -19,8 +19,8 @@ patches:
 images:
   - name: 10.4.111.200:18443/lantern/backend
     newName: 10.4.111.200:18443/lantern/reward-backend
-    newTag: v1.11.0
-    digest: sha256:2a0343cb7098e25aa6d52b3878217d8ad8d8606f33aaaadeb925fcf85f244c4d
+    newTag: v1.12.0
+    digest: sha256:8f7bec6541e8faa87b9e027856ac691b1c2ad89834ab52204392e9f198fe237a
 
 # Run after this overlay's patches so the migration targets the same schema.
 replacements:
