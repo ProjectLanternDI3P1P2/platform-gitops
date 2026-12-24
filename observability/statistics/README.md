@@ -51,14 +51,15 @@ kubectl config current-context
 for app in player dungeon combat rewards leaderboard; do
   kubectl -n "$app" get deployment "$app-api" -o json |
     jq -r '.metadata.name, (.spec.template.spec.containers[0].env[]
-      | select(.name | test("^(RabbitMq__(Enabled|ConsumeCombatXp|ConsumeCombatProofs|ConsumeCombatAcceptances|PublishCombatConfirmations|PublishXpAwards|DungeonAcceptanceQueueName|RewardConfirmationQueueName|AcceptanceQueueName)|RawEventConsumer__(Enabled|TopologyProvisioned))$"))
+      | select(.name | test("^(RabbitMq__(Enabled|ConsumeCombatXp|ConsumeCombatProofs|ConsumeCombatAcceptances|PublishCombatConfirmations|PublishEvidence|PublishInventoryFacts|ConsumeRunClosures|RunClosureQueueName|PublishXpAwards|DungeonAcceptanceQueueName|RewardConfirmationQueueName|AcceptanceQueueName)|RawEventConsumer__(Enabled|TopologyProvisioned))$"))
       | "  \\(.name)=\\(.value)")'
 done
 ```
 
 Player et Dungeon activent RabbitMQ. Leaderboard active notamment
 `ConsumeCombatAcceptances` en plus des options de collecte et de progression.
-Rewards active `ConsumeCombatXp` et `PublishCombatConfirmations`. Combat active
+Rewards active `ConsumeCombatXp`, `PublishCombatConfirmations`,
+`ConsumeRunClosures` et `PublishInventoryFacts`. Combat active `PublishEvidence` et
 `ConsumeCombatProofs`. Ces traitements fonctionnent indépendamment de l’outbox
 générique dans les overlays Combat et Rewards. Vérifier les noms de files dans
 le tableau ci-dessus puis contrôler les métriques du broker.
