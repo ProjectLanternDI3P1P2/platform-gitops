@@ -43,6 +43,41 @@ def read_metrics(lines):
     return metrics
 
 
+def alert_reasons(queue, depth, readers, max_depth, previous_depth):
+    if queue not in CONSUMERS:
+        if depth:
+            yield "dead-letters"
+        if readers:
+            yield "unexpected-dlq-consumers"
+        return
+    expected_subscription = queue not in POLLED
+    if (readers > 0) != expected_subscription:
+        yield "unexpected-consumers"
+    if max_depth is not None and depth > max_depth:
+        yield "depth-limit"
+    if depth >= previous_depth > 0:
+        yield "backlog-not-falling"
+
+
+def report_queue(queue, series, max_depth, prior):
+    required = {"messages", "consumers"}
+    if not required.issubset(series):
+        print(f"UNKNOWN {queue} missing metrics")
+        return 2
+    if prior is not None and not required.issubset(prior[queue]):
+        print(f"UNKNOWN {queue} missing previous metrics")
+        return 2
+    depth, readers = series["messages"], series["consumers"]
+    previous_depth = prior[queue]["messages"] if prior is not None else 0
+    causes = list(alert_reasons(queue, depth, readers, max_depth, previous_depth))
+    print(
+        f"{'ALERT' if causes else 'OK'} {queue} owner={CONSUMERS.get(queue, 'DLQ')} "
+        f"messages={depth} consumers={readers}" + (" mode=poll" if queue in POLLED else "")
+        + (f" reason={','.join(causes)}" if causes else "")
+    )
+    return int(bool(causes))
+
+
 def check(lines, max_depth=None, previous=None):
     """Return 0 for OK, 1 for an alert or 2 for incomplete telemetry."""
     try:
@@ -51,42 +86,7 @@ def check(lines, max_depth=None, previous=None):
     except ValueError as exc:
         print(f"UNKNOWN {exc}")
         return 2
-
-    status = 0
-    for queue in sorted(QUEUES):
-        series = metrics[queue]
-        if "messages" not in series or "consumers" not in series:
-            print(f"UNKNOWN {queue} missing metrics")
-            status = 2
-            continue
-        if prior is not None and ("messages" not in prior[queue] or "consumers" not in prior[queue]):
-            print(f"UNKNOWN {queue} missing previous metrics")
-            status = 2
-            continue
-
-        depth, readers = series["messages"], series["consumers"]
-        causes = []
-        if queue in CONSUMERS:
-            unexpected_readers = readers > 0 if queue in POLLED else readers == 0
-            if unexpected_readers:
-                causes.append("unexpected-consumers")
-            if max_depth is not None and depth > max_depth:
-                causes.append("depth-limit")
-            if prior is not None and depth >= prior[queue]["messages"] > 0:
-                causes.append("backlog-not-falling")
-        else:
-            if depth:
-                causes.append("dead-letters")
-            if readers:
-                causes.append("unexpected-dlq-consumers")
-        if causes:
-            status = max(status, 1)
-        print(
-            f"{'ALERT' if causes else 'OK'} {queue} owner={CONSUMERS.get(queue, 'DLQ')} "
-            f"messages={depth} consumers={readers}" + (" mode=poll" if queue in POLLED else "")
-            + (f" reason={','.join(causes)}" if causes else "")
-        )
-    return status
+    return max(report_queue(queue, metrics[queue], max_depth, prior) for queue in sorted(QUEUES))
 
 
 if __name__ == "__main__":

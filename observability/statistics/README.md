@@ -64,9 +64,10 @@ Le paramètre `--sources` désigne le répertoire parent de ces dépôts.
 python3 -B observability/statistics/verify_images.py --sources ..
 ```
 
-Le script rend les cinq overlays avec `kubectl kustomize`. Il vérifie que la
-migration et l’API emploient la même image avec version et empreinte SHA-256,
-cherche les fonctions attendues dans le commit du tag Git, puis rapproche
+Le script rend les cinq overlays avec `kubectl kustomize`. Il lit le registre
+attendu dans la [configuration de Harbor](../../platform/harbor/values.yaml)
+et vérifie que la migration et l’API emploient la même image avec version et empreinte SHA-256.
+Il cherche les fonctions attendues dans le commit du tag Git, puis rapproche
 l’empreinte et les étiquettes OCI `source` et `revision` de l’image locale.
 Il n’effectue ni téléchargement ni déploiement. `--app rewards` limite le
 diagnostic à un service. Seul un contrôle complet avec un code de sortie 0
