@@ -9,6 +9,8 @@ spec:
       containers:
         - name: api
           env:
+            - name: RabbitMq__PublishContextFacts
+              value: "true"
             - name: RabbitMq__PublishInventoryFacts
               value: "true"
             - name: RabbitMq__ConsumeRunClosures

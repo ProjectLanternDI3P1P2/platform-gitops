@@ -51,7 +51,7 @@ kubectl config current-context
 for app in player dungeon combat rewards leaderboard; do
   kubectl -n "$app" get deployment "$app-api" -o json |
     jq -r '.metadata.name, (.spec.template.spec.containers[0].env[]
-      | select(.name | test("^(RabbitMq__(Enabled|ConsumeCombatXp|ConsumeCombatProofs|ConsumeCombatAcceptances|PublishCombatConfirmations|PublishEvidence|PublishInventoryFacts|ConsumeRunClosures|RunClosureQueueName|PublishXpAwards|DungeonAcceptanceQueueName|RewardConfirmationQueueName|AcceptanceQueueName)|RawEventConsumer__(Enabled|TopologyProvisioned))$"))
+      | select(.name | test("^(RabbitMq__(Enabled|ConsumeCombatXp|ConsumeCombatProofs|ConsumeCombatAcceptances|PublishCombatConfirmations|PublishBestiary|PublishEvidence|PublishContextFacts|PublishInventoryFacts|ConsumeRunClosures|RunClosureQueueName|PublishXpAwards|DungeonAcceptanceQueueName|RewardConfirmationQueueName|AcceptanceQueueName)|RawEventConsumer__(Enabled|TopologyProvisioned))$"))
       | "  \\(.name)=\\(.value)")'
 done
 ```
@@ -59,7 +59,8 @@ done
 Player et Dungeon activent RabbitMQ. Leaderboard active notamment
 `ConsumeCombatAcceptances` en plus des options de collecte et de progression.
 Rewards active `ConsumeCombatXp`, `PublishCombatConfirmations`,
-`ConsumeRunClosures` et `PublishInventoryFacts`. Combat active `PublishEvidence` et
+`ConsumeRunClosures`, `PublishContextFacts` et `PublishInventoryFacts`. Combat active
+`PublishBestiary`, `PublishEvidence` et
 `ConsumeCombatProofs`. Ces traitements fonctionnent indépendamment de l’outbox
 générique dans les overlays Combat et Rewards. Vérifier les noms de files dans
 le tableau ci-dessus puis contrôler les métriques du broker.
@@ -126,3 +127,11 @@ non éligibles. Ils ne mesurent pas les rejets du broker. Lors d’une reprise e
 environnement de test, vérifier que les mêmes identifiants ne produisent ni
 second crédit ni seconde victoire. En cas d’indisponibilité du collecteur,
 vérifier séparément que la file de Rewards continue à être consommée.
+
+## Lot D · Contextes et économie
+
+1. Installer la migration et le lecteur Leaderboard avant de démarrer la publication des nouvelles routes. Les liaisons existantes vers `leaderboard.raw-events` couvrent `player.events`, `combat.events`, `dungeon.events` et `rewards.events`.
+2. Migrer les bases Combat, Dungeon et Reward. Vérifier la première version du bestiaire avec `PublishBestiary` et celle du catalogue d’objets avec `PublishContextFacts`. Vérifier ensuite les fermetures de lobby, les recherches et les intervalles d’activité sur une partie de test.
+3. Vérifier que `GET /api/leaderboard/v1/players/me/wallet-statistics` refuse les requêtes anonymes sur les deux domaines. Un compte sans portefeuille couvert reçoit une liste vide. Ne jamais journaliser de soldes, de jetons ou le contenu des messages.
+
+Pour suspendre les publications du bestiaire et de l’économie, désactiver les deux nouveaux paramètres et conserver les données en attente dans les bases des producteurs. Les confirmations du lot B et les détails du lot C disposent de leurs propres options.
