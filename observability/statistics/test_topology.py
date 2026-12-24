@@ -1,0 +1,126 @@
+"""Verify the rendered K3s queue contracts without a cluster or credentials."""
+
+import json
+from pathlib import Path
+import re
+import shlex
+import subprocess
+import unittest
+
+import yaml
+
+from queue_health import CONSUMERS, QUEUES
+
+
+ROOT = Path(__file__).resolve().parents[2]
+RAW_SOURCES = {"player.events", "dungeon.events", "combat.events", "rewards.events", "progression.events"}
+ROUTES = [
+    *((source, "#", "leaderboard.raw-events") for source in RAW_SOURCES),
+    ("dungeon.progression", "dungeon.combat-resolved.v1", "reward.combat-resolved"),
+    ("rewards.progression", "rewards.combat-xp.v1", "leaderboard.combat-xp"),
+    ("progression.events", "progression.level-up.v1", "player.level-up"),
+]
+
+
+def render(path):
+    output = subprocess.check_output(["kubectl", "kustomize", str(ROOT / path)], text=True)
+    return [resource for resource in yaml.safe_load_all(output) if resource]
+
+
+class TopologyTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        resources = render("platform/rabbitmq")
+        job, = (r for r in resources if r["kind"] == "Job")
+        maps = {r["metadata"]["name"]: r["data"] for r in resources if r["kind"] == "ConfigMap"}
+        volumes = job["spec"]["template"]["spec"]["volumes"]
+        mounted = {v["name"]: maps[v["configMap"]["name"]] for v in volumes if "configMap" in v}
+        cls.definitions = json.loads(mounted["definitions"]["leaderboard-definitions.json"])
+        cls.provision = mounted["scripts"]["provision.sh"]
+        cls.plugins = maps["rabbitmq-config"]["enabled_plugins"]
+
+    def test_provisioned_routes_keep_private_progression_out_of_raw_events(self):
+        self.assertIn("api POST /definitions @/definitions/leaderboard-definitions.json", self.provision)
+        self.assertIn("rabbitmq_prometheus", self.plugins)
+        exchanges = {item["name"]: item for item in self.definitions["exchanges"]}
+        for source in {name for name, _, _ in ROUTES}:
+            exchange = exchanges[source]
+            self.assertEqual("/", exchange["vhost"])
+            self.assertEqual("topic", exchange["type"])
+            self.assertTrue(exchange["durable"])
+            self.assertFalse(exchange["auto_delete"])
+        bindings = self.definitions["bindings"]
+        self.assertCountEqual(
+            ROUTES,
+            [(b["source"], b["routing_key"], b["destination"]) for b in bindings],
+        )
+        for binding in bindings:
+            self.assertEqual("/", binding["vhost"])
+            self.assertEqual("queue", binding["destination_type"])
+            self.assertEqual({}, binding["arguments"])
+
+    def test_each_consumer_has_its_own_durable_quorum_dlq(self):
+        queues = self.definitions["queues"]
+        self.assertCountEqual(QUEUES, [q["name"] for q in queues])
+        for queue in queues:
+            name = queue["name"]
+            with self.subTest(queue=name):
+                self.assertEqual("/", queue["vhost"])
+                self.assertTrue(queue["durable"])
+                self.assertFalse(queue["auto_delete"])
+                arguments = queue["arguments"]
+                self.assertEqual("quorum", arguments["x-queue-type"])
+                if name in CONSUMERS:
+                    self.assertEqual("reject-publish", arguments["x-overflow"])
+                    self.assertEqual("at-least-once", arguments["x-dead-letter-strategy"])
+                    self.assertEqual("", arguments["x-dead-letter-exchange"])
+                    self.assertEqual(name + ".dead", arguments["x-dead-letter-routing-key"])
+                else:
+                    self.assertNotIn("x-dead-letter-exchange", arguments)
+
+    def test_only_the_expected_account_can_consume_each_queue(self):
+        # Parse the literal user declarations without executing the provisioning job.
+        readers = {}
+        for line in self.provision.replace("\\\n", "").splitlines():
+            if line.startswith("user "):
+                _, account, _, _, read_pattern = shlex.split(line)
+                readers[account] = re.compile(read_pattern)
+        self.assertEqual({"player", "dungeon", "combat", "rewards", "leaderboard"}, set(readers))
+        for queue in QUEUES:
+            with self.subTest(queue=queue):
+                allowed = {account for account, pattern in readers.items() if pattern.search(queue)}
+                self.assertEqual({CONSUMERS[queue]} if queue in CONSUMERS else set(), allowed)
+
+    def test_rendered_apis_use_the_provisioned_broker_and_data_store(self):
+        switches = {
+            "player": {"RabbitMq__Enabled": "true", "RabbitMq__ExchangeName": "player.events"},
+            "dungeon": {"RabbitMq__Enabled": "true", "RabbitMq__ExchangeName": "dungeon.events"},
+            # XP delivery is independent from the generic reward outbox.
+            "rewards": {"RabbitMq__ConsumeCombatXp": "true"},
+            "leaderboard": {
+                "RabbitMq__Enabled": "true",
+                "RabbitMq__ConsumeCombatXp": "true",
+                "RabbitMq__PublishXpAwards": "true",
+                "RawEventConsumer__Enabled": "true",
+                "RawEventConsumer__TopologyProvisioned": "true",
+                "Mongo__DatabaseName": "progression_lake",
+                "Mongo__CollectionName": "raw_events",
+            },
+        }
+        for app, expected in switches.items():
+            with self.subTest(app=app):
+                resources = render(f"apps/{app}/overlays/k3s")
+                deployment, = (r for r in resources if r["kind"] == "Deployment")
+                self.assertEqual(app, deployment["metadata"]["namespace"])
+                api = deployment["spec"]["template"]["spec"]["containers"][0]
+                env = {item["name"]: item for item in api["env"]}
+                for field, value in {
+                    **expected,
+                    "RabbitMq__HostName": "rabbitmq.rabbitmq.svc.cluster.local",
+                    "RabbitMq__VirtualHost": "/",
+                    "RabbitMq__Port": "5672",
+                }.items():
+                    self.assertEqual(value, env[field]["value"], field)
+                for field, key in [("UserName", "username"), ("Password", "password")]:
+                    reference = env[f"RabbitMq__{field}"]["valueFrom"]["secretKeyRef"]
+                    self.assertEqual({"name": "rabbitmq-credentials", "key": key}, reference)

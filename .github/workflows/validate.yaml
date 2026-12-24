@@ -73,6 +73,9 @@ jobs:
           python3 -m pip install --only-binary :all: --disable-pip-version-check PyYAML==6.0.2
           python3 .github/scripts/validate-migration-jobs.py
 
+      - name: Validate statistics queues, consumers and rendered application flags
+        run: python3 -B -m unittest discover -s observability/statistics
+
       - name: Validate DevOps KPI configuration
         run: |
           python3 -B observability/devops-kpis/grafana/generate.py --check
