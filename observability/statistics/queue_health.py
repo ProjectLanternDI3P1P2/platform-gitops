@@ -43,10 +43,11 @@ def read_metrics(lines):
     return metrics
 
 
-def check(lines, max_depth=None):
+def check(lines, max_depth=None, previous=None):
     """Return 0 for OK, 1 for an alert or 2 for incomplete telemetry."""
     try:
         metrics = read_metrics(lines)
+        prior = read_metrics(previous) if previous is not None else None
     except ValueError as exc:
         print(f"UNKNOWN {exc}")
         return 2
@@ -58,18 +59,32 @@ def check(lines, max_depth=None):
             print(f"UNKNOWN {queue} missing metrics")
             status = 2
             continue
+        if prior is not None and ("messages" not in prior[queue] or "consumers" not in prior[queue]):
+            print(f"UNKNOWN {queue} missing previous metrics")
+            status = 2
+            continue
 
         depth, readers = series["messages"], series["consumers"]
+        causes = []
         if queue in CONSUMERS:
             unexpected_readers = readers > 0 if queue in POLLED else readers == 0
-            alarm = unexpected_readers or (max_depth is not None and depth > max_depth)
+            if unexpected_readers:
+                causes.append("unexpected-consumers")
+            if max_depth is not None and depth > max_depth:
+                causes.append("depth-limit")
+            if prior is not None and depth >= prior[queue]["messages"] > 0:
+                causes.append("backlog-not-falling")
         else:
-            alarm = depth > 0 or readers > 0
-        if alarm:
+            if depth:
+                causes.append("dead-letters")
+            if readers:
+                causes.append("unexpected-dlq-consumers")
+        if causes:
             status = max(status, 1)
         print(
-            f"{'ALERT' if alarm else 'OK'} {queue} owner={CONSUMERS.get(queue, 'DLQ')} "
+            f"{'ALERT' if causes else 'OK'} {queue} owner={CONSUMERS.get(queue, 'DLQ')} "
             f"messages={depth} consumers={readers}" + (" mode=poll" if queue in POLLED else "")
+            + (f" reason={','.join(causes)}" if causes else "")
         )
     return status
 
@@ -77,7 +92,9 @@ def check(lines, max_depth=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--max-depth", type=int, help="Alert above this many ready + unacknowledged messages per live queue")
+    parser.add_argument("--previous", type=argparse.FileType("r", encoding="utf-8"),
+                        help="Alert when a positive backlog has not decreased since this earlier scrape")
     options = parser.parse_args()
     if options.max_depth is not None and options.max_depth < 0:
         parser.error("--max-depth must be non-negative")
-    sys.exit(check(sys.stdin, options.max_depth))
+    sys.exit(check(sys.stdin, options.max_depth, options.previous))

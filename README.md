@@ -14,6 +14,8 @@ Each Helm component has one canonical `values.yaml`, referenced by its Argo CD A
 
 Validate with the GitOps workflow and _scripts/preflight.ps1. Review the Argo CD diff and existing resource ownership before syncing.
 
+Before activating the inventory start binding, follow the [statistics release checks and deployment order](observability/statistics/README.md).
+
 The Player API now uses Production configuration. Verify database migrations separately: the removed demo patch previously enabled startup migrations and seeding.
 
 Repository cleanup does not uninstall releases or delete live namespaces, PVCs, databases, Secrets or local credential files.

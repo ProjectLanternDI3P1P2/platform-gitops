@@ -4,18 +4,22 @@ import json
 from pathlib import Path
 import re
 import shlex
+import shutil
 import subprocess
+import tempfile
 import unittest
 
 import yaml
 
 from queue_health import CONSUMERS, QUEUES
+import verify_images as gate
 
 
 ROOT = Path(__file__).resolve().parents[2]
 RAW_SOURCES = {"player.events", "dungeon.events", "combat.events", "rewards.events", "progression.events"}
 ROUTES = [
     *((source, "#", "leaderboard.raw-events") for source in RAW_SOURCES),
+    ("dungeon.events", "dungeon.dungeon-run-started.v1", "reward.dungeon-run-ended"),
     ("dungeon.events", "dungeon.dungeon-run-ended.v1", "reward.dungeon-run-ended"),
     ("dungeon.progression", "dungeon.combat-resolved.v1", "reward.combat-resolved"),
     ("dungeon.progression", "dungeon.combat-resolved.v1", "combat.dungeon-acceptance"),
@@ -39,7 +43,8 @@ class TopologyTests(unittest.TestCase):
         maps = {r["metadata"]["name"]: r["data"] for r in resources if r["kind"] == "ConfigMap"}
         volumes = job["spec"]["template"]["spec"]["volumes"]
         mounted = {v["name"]: maps[v["configMap"]["name"]] for v in volumes if "configMap" in v}
-        cls.definitions = json.loads(mounted["definitions"]["leaderboard-definitions.json"])
+        cls.mounted = json.loads(mounted["definitions"]["leaderboard-definitions.json"])
+        cls.definitions = json.loads((ROOT / "platform/rabbitmq/leaderboard-definitions.json").read_text())
         cls.provision = mounted["scripts"]["provision.sh"]
         cls.plugins = maps["rabbitmq-config"]["enabled_plugins"]
 
@@ -103,6 +108,9 @@ class TopologyTests(unittest.TestCase):
 
         for source, owner in [
             ("combat.events", "combat"),
+            ("dungeon.events", "dungeon"),
+            ("rewards.events", "rewards"),
+            ("player.events", "player"),
             ("dungeon.progression", "dungeon"),
             ("rewards.progression", "rewards"),
             ("progression.events", "leaderboard"),
@@ -166,6 +174,44 @@ class TopologyTests(unittest.TestCase):
 
     def test_wallet_statistics_only_match_authenticated_ingress(self):
         self.assert_private_route("/api/leaderboard/v1/players/me/wallet-statistics")
+
+    def test_inventory_start_and_end_have_one_consumer_and_still_feed_raw(self):
+        bindings = self.definitions["bindings"]
+        for boundary in ("started", "ended"):
+            route = f"dungeon.dungeon-run-{boundary}.v1"
+            targets = [binding["destination"] for binding in bindings
+                       if binding["source"] == "dungeon.events" and binding["routing_key"] in ("#", route)]
+            self.assertCountEqual(["leaderboard.raw-events", "reward.dungeon-run-ended"], targets)
+
+    def test_inventory_start_requires_verified_compatible_images_before_activation(self):
+        legacy = json.loads((ROOT / "platform/rabbitmq/leaderboard-legacy.json").read_text())
+        self.assertEqual(legacy, {
+            **self.definitions,
+            "bindings": [b for b in self.definitions["bindings"]
+                         if b["routing_key"] != "dungeon.dungeon-run-started.v1"],
+        })
+        if gate.BASELINE.exists():
+            images = {app: gate.resolve_image(app, render(f"apps/{app}/overlays/k3s"))
+                      for app in gate.REQUIREMENTS}
+            gate.check_baseline(json.loads(gate.BASELINE.read_text()), images)
+            self.assertEqual(self.definitions, self.mounted)
+        else:
+            self.assertEqual(legacy, self.mounted, "D01 requires verify_images.py --baseline")
+
+    def test_activation_mounts_the_complete_definition_at_the_existing_job_path(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "rabbitmq"
+            shutil.copytree(ROOT / "platform" / "rabbitmq", target)
+            path = target / "kustomization.yaml"
+            path.write_text(path.read_text().replace("leaderboard-definitions.json=leaderboard-legacy.json",
+                                                     "leaderboard-definitions.json"))
+            resources = render(target)
+            job, = (r for r in resources if r["kind"] == "Job")
+            self.assertEqual("PostSync", job["metadata"]["annotations"]["argocd.argoproj.io/hook"])
+            volumes = job["spec"]["template"]["spec"]["volumes"]
+            mounted, = (v["configMap"]["name"] for v in volumes if v["name"] == "definitions")
+            data, = (r["data"] for r in resources if r["kind"] == "ConfigMap" and r["metadata"]["name"] == mounted)
+            self.assertEqual(self.definitions, json.loads(data["leaderboard-definitions.json"]))
 
     def assert_private_route(self, path):
         matches = []

@@ -11,4 +11,6 @@ resources:
 configMapGenerator:
   - name: leaderboard-rabbitmq-definitions
     files:
-      - leaderboard-definitions.json
+      # Use leaderboard-definitions.json once all five releases pass verify_images.py.
+      # Auto-sync must not deliver D01 to a D02-only Rewards consumer.
+      - leaderboard-definitions.json=leaderboard-legacy.json

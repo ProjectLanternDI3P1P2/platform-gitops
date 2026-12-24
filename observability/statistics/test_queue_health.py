@@ -61,3 +61,20 @@ class HealthTests(unittest.TestCase):
         lines = list(scrape())
         for data in ([], lines[:-1], lines + lines, scrape({"player.level-up": ("NaN", 1)})):
             self.assert_status(data, 2, "UNKNOWN")
+
+    def test_backlog_uses_two_samples_even_for_basic_get_workers(self):
+        for queue in ("reward.combat-resolved", "reward.dungeon-run-ended", "leaderboard.raw-events"):
+            readers = int(queue not in POLLED)
+            for count, expected in ((4, 1), (3, 1), (1, 0), (0, 0)):
+                self.assert_status(scrape({queue: (count, readers)}), expected,
+                                   "backlog-not-falling" if expected else f"OK {queue} ",
+                                   previous=scrape({queue: (3, readers)}))
+        self.assert_status(scrape(), 2, "missing previous metrics", previous=[])
+        partial = [line for line in scrape() if "reward.dungeon-run-ended.dead" not in line]
+        self.assert_status(scrape(), 2, "UNKNOWN reward.dungeon-run-ended.dead missing previous metrics", previous=partial)
+
+    def test_reasons_include_both_unconsumed_and_over_limit(self):
+        self.assert_status(scrape({"reward.dungeon-run-ended": (5, 0)}), 1,
+                           "reason=unexpected-consumers,depth-limit", max_depth=3)
+        self.assert_status(scrape({"reward.dungeon-run-ended.dead": (2, 1)}), 1,
+                           "reason=dead-letters,unexpected-dlq-consumers")
