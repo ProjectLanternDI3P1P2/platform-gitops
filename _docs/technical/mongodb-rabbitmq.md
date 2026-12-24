@@ -46,7 +46,7 @@
   quorum `leaderboard.raw-events` avec `#`. Le broker rejette les messages vers la file quorum
   `leaderboard.raw-events.dead` via l'exchange par défaut. Avec
   `RawEventConsumer__TopologyProvisioned=true`, Leaderboard consomme la file provisionnée avec un
-  compte qui lit également les tirages de combat et écrit sur `progression.events`.
+  compte qui lit aussi les tirages et les acceptations de combat et écrit sur `progression.events`.
 
 ## Progression en cours de partie
 
@@ -56,16 +56,27 @@ suivre la [procédure de contrôle de la collecte](../../observability/statistic
 | Exchange | Clé | File | Consommateur |
 | --- | --- | --- | --- |
 | `dungeon.progression` | `dungeon.combat-resolved.v1` | `reward.combat-resolved` | Rewards |
+| `dungeon.progression` | `dungeon.combat-resolved.v1` | `combat.dungeon-acceptance` | Combat |
+| `dungeon.progression` | `dungeon.combat-resolved.v1` | `leaderboard.dungeon-acceptance` | Leaderboard |
+| `rewards.progression` | `rewards.combat-confirmed.v1` | `combat.reward-confirmation` | Combat |
 | `rewards.progression` | `rewards.combat-xp.v1` | `leaderboard.combat-xp` | Leaderboard |
 | `progression.events` | `progression.level-up.v1` | `player.level-up` | Player |
 
-Les deux premiers échanges transportent des messages Protobuf spécifiques.
+Les échanges `dungeon.progression` et `rewards.progression` transportent des
+messages Protobuf spécifiques. La résolution du donjon est livrée à trois files
+distinctes pour ne mettre aucun des consommateurs en concurrence. Combat
+rapproche l’acceptation du donjon et la confirmation de Rewards avant de publier
+`combat.combat-completed.v1` sur `combat.events`. Les preuves restent privées.
 Les liaisons `#` de la collecte brute restent limitées aux cinq échanges d’événements.
 Les crédits et les changements de niveau rejoignent donc aussi `leaderboard.raw-events`.
 Chaque nouvelle file quorum possède une file de rejet durable suffixée `.dead`.
 Après correction d'une erreur, rejouer sur la file d'origine avec les identifiants initiaux.
 
 Synchroniser RabbitMQ et vérifier le Job de provisioning avant les nouvelles images.
+Vérifier la présence de `rabbitmq-credentials` dans le namespace `combat`.
+Le script de bootstrap crée déjà ce Secret. Les files de preuve peuvent accumuler
+des messages en attendant la promotion des images compatibles. Contrôler leur
+vidage et les éventuels rejets dès que ces images sont déployées.
 Appliquer les migrations de chaque service avant son démarrage. Déployer Player avec
 ses routes internes, Leaderboard et Rewards avant d'activer les nouveaux rapports de combat.
 Dungeon accepte les anciens appels et doit être à jour avant que Player démarre des

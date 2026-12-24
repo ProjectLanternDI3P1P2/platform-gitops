@@ -14,6 +14,7 @@ resources:
 
 patches:
   - path: settings.yaml
+  - path: rabbitmq.yaml
   - path: signalr-affinity.yaml
 
 images:

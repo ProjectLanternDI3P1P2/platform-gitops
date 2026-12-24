@@ -17,6 +17,9 @@ RAW_SOURCES = {"player.events", "dungeon.events", "combat.events", "rewards.even
 ROUTES = [
     *((source, "#", "leaderboard.raw-events") for source in RAW_SOURCES),
     ("dungeon.progression", "dungeon.combat-resolved.v1", "reward.combat-resolved"),
+    ("dungeon.progression", "dungeon.combat-resolved.v1", "combat.dungeon-acceptance"),
+    ("dungeon.progression", "dungeon.combat-resolved.v1", "leaderboard.dungeon-acceptance"),
+    ("rewards.progression", "rewards.combat-confirmed.v1", "combat.reward-confirmation"),
     ("rewards.progression", "rewards.combat-xp.v1", "leaderboard.combat-xp"),
     ("progression.events", "progression.level-up.v1", "player.level-up"),
 ]
@@ -81,26 +84,51 @@ class TopologyTests(unittest.TestCase):
     def test_only_the_expected_account_can_consume_each_queue(self):
         # Parse the literal user declarations without executing the provisioning job.
         readers = {}
+        publishers = {}
+        administrators = {}
         for line in self.provision.replace("\\\n", "").splitlines():
             if line.startswith("user "):
-                _, account, _, _, read_pattern = shlex.split(line)
+                _, account, configure, write_pattern, read_pattern = shlex.split(line)
+                publishers[account] = re.compile(write_pattern)
+                administrators[account] = re.compile(configure)
                 readers[account] = re.compile(read_pattern)
         self.assertEqual({"player", "dungeon", "combat", "rewards", "leaderboard"}, set(readers))
         for queue in QUEUES:
             with self.subTest(queue=queue):
                 allowed = {account for account, pattern in readers.items() if pattern.search(queue)}
                 self.assertEqual({CONSUMERS[queue]} if queue in CONSUMERS else set(), allowed)
+                for grants in (publishers, administrators):
+                    self.assertFalse(any(pattern.search(queue) for pattern in grants.values()))
+
+        for source, owner in [
+            ("combat.events", "combat"),
+            ("dungeon.progression", "dungeon"),
+            ("rewards.progression", "rewards"),
+            ("progression.events", "leaderboard"),
+        ]:
+            with self.subTest(exchange=source):
+                self.assertEqual({owner}, {name for name, rule in publishers.items() if rule.search(source)})
 
     def test_rendered_apis_use_the_provisioned_broker_and_data_store(self):
         switches = {
             "player": {"RabbitMq__Enabled": "true", "RabbitMq__ExchangeName": "player.events"},
             "dungeon": {"RabbitMq__Enabled": "true", "RabbitMq__ExchangeName": "dungeon.events"},
-            # XP delivery is independent from the generic reward outbox.
-            "rewards": {"RabbitMq__ConsumeCombatXp": "true"},
+            "combat": {
+                "RabbitMq__ConsumeCombatProofs": "true",
+                "RabbitMq__DungeonAcceptanceQueueName": "combat.dungeon-acceptance",
+                "RabbitMq__RewardConfirmationQueueName": "combat.reward-confirmation",
+                "RabbitMq__ExchangeName": "combat.events",
+            },
+            "rewards": {
+                "RabbitMq__ConsumeCombatXp": "true",
+                "RabbitMq__PublishCombatConfirmations": "true",
+            },
             "leaderboard": {
                 "RabbitMq__Enabled": "true",
                 "RabbitMq__ConsumeCombatXp": "true",
                 "RabbitMq__PublishXpAwards": "true",
+                "RabbitMq__ConsumeCombatAcceptances": "true",
+                "RabbitMq__AcceptanceQueueName": "leaderboard.dungeon-acceptance",
                 "RawEventConsumer__Enabled": "true",
                 "RawEventConsumer__TopologyProvisioned": "true",
                 "Mongo__DatabaseName": "progression_lake",
@@ -124,3 +152,21 @@ class TopologyTests(unittest.TestCase):
                 for field, key in [("UserName", "username"), ("Password", "password")]:
                     reference = env[f"RabbitMq__{field}"]["valueFrom"]["secretKeyRef"]
                     self.assertEqual({"name": "rabbitmq-credentials", "key": key}, reference)
+
+    def test_achievement_reads_only_match_authenticated_ingress(self):
+        path = "/api/leaderboard/v1/players/me/heroes/example/achievements"
+        matches = []
+        for ingress in render("apps/leaderboard/overlays/k3s"):
+            if ingress["kind"] != "Ingress":
+                continue
+            for rule in ingress["spec"]["rules"]:
+                for route in rule["http"]["paths"]:
+                    prefix = route["path"].rstrip("/")
+                    if path == prefix or (route["pathType"] == "Prefix" and path.startswith(prefix + "/")):
+                        matches.append(rule["host"])
+                        self.assertEqual("leaderboard-api", route["backend"]["service"]["name"])
+                        self.assertEqual(
+                            "leaderboard-leaderboard-authenticated@kubernetescrd",
+                            ingress["metadata"]["annotations"]["traefik.ingress.kubernetes.io/router.middlewares"],
+                        )
+        self.assertCountEqual(["api.lantern.diiage", "groupe7.diiage.org"], matches)

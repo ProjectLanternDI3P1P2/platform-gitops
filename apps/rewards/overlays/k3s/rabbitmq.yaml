@@ -1,4 +1,4 @@
-# Le compte rewards lit les combats et publie les tirages, indépendamment du butin.
+# Le compte rewards lit les combats et publie les tirages et les confirmations, indépendamment du butin.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -10,6 +10,8 @@ spec:
         - name: api
           env:
             - name: RabbitMq__ConsumeCombatXp
+              value: "true"
+            - name: RabbitMq__PublishCombatConfirmations
               value: "true"
             - name: RabbitMq__HostName
               value: rabbitmq.rabbitmq.svc.cluster.local
