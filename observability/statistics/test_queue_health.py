@@ -4,13 +4,13 @@ from contextlib import redirect_stdout
 from io import StringIO
 import unittest
 
-from queue_health import CONSUMERS, QUEUES, check
+from queue_health import CONSUMERS, POLLED, QUEUES, check
 
 
 def scrape(changes=None, prefix="rabbitmq_"):
     changes = changes or {}
     for queue in QUEUES:
-        depth, readers = changes.get(queue, (0, int(queue in CONSUMERS)))
+        depth, readers = changes.get(queue, (0, int(queue in CONSUMERS and queue not in POLLED)))
         yield f'{prefix}queue_messages{{queue="{queue}",vhost="/"}} {depth}\n'
         yield f'{prefix}queue_consumers{{vhost="/",queue="{queue}"}} {readers}\n'
 
@@ -35,6 +35,18 @@ class HealthTests(unittest.TestCase):
     def test_rejected_messages_and_unexpected_dlq_readers(self):
         for sample in ((1, 0), (0, 1)):
             self.assert_status(scrape({"player.level-up.dead": sample}), 1, "ALERT player.level-up.dead ")
+
+    def test_polled_queues_expect_no_subscription_and_check_backlog(self):
+        for queue in ("combat.dungeon-acceptance", "combat.reward-confirmation", "reward.combat-resolved"):
+            with self.subTest(queue=queue):
+                self.assert_status(scrape(), 0, f"OK {queue} ")
+                self.assert_status(scrape({queue: (0, 1)}), 1, f"ALERT {queue} ")
+                self.assert_status(scrape({queue: (3, 0)}), 1, f"ALERT {queue} ", max_depth=2)
+                self.assert_status(scrape({queue + ".dead": (1, 0)}), 1, f"ALERT {queue}.dead ")
+
+    def test_leaderboard_needs_an_independent_acceptance_subscription(self):
+        queue = "leaderboard.dungeon-acceptance"
+        self.assert_status(scrape({queue: (0, 0)}), 1, f"ALERT {queue} ")
 
     def test_backlog_limit(self):
         lines = list(scrape({"leaderboard.combat-xp": (5, 1)}))

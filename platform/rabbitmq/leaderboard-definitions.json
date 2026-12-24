@@ -152,6 +152,72 @@
         "x-dead-letter-exchange": "",
         "x-dead-letter-routing-key": "player.level-up.dead"
       }
+    },
+    {
+      "name": "combat.dungeon-acceptance.dead",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum"
+      }
+    },
+    {
+      "name": "combat.dungeon-acceptance",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum",
+        "x-overflow": "reject-publish",
+        "x-dead-letter-strategy": "at-least-once",
+        "x-dead-letter-exchange": "",
+        "x-dead-letter-routing-key": "combat.dungeon-acceptance.dead"
+      }
+    },
+    {
+      "name": "leaderboard.dungeon-acceptance.dead",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum"
+      }
+    },
+    {
+      "name": "leaderboard.dungeon-acceptance",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum",
+        "x-overflow": "reject-publish",
+        "x-dead-letter-strategy": "at-least-once",
+        "x-dead-letter-exchange": "",
+        "x-dead-letter-routing-key": "leaderboard.dungeon-acceptance.dead"
+      }
+    },
+    {
+      "name": "combat.reward-confirmation.dead",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum"
+      }
+    },
+    {
+      "name": "combat.reward-confirmation",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum",
+        "x-overflow": "reject-publish",
+        "x-dead-letter-strategy": "at-least-once",
+        "x-dead-letter-exchange": "",
+        "x-dead-letter-routing-key": "combat.reward-confirmation.dead"
+      }
     }
   ],
   "bindings": [
@@ -217,6 +283,30 @@
       "destination": "player.level-up",
       "destination_type": "queue",
       "routing_key": "progression.level-up.v1",
+      "arguments": {}
+    },
+    {
+      "source": "dungeon.progression",
+      "vhost": "/",
+      "destination": "combat.dungeon-acceptance",
+      "destination_type": "queue",
+      "routing_key": "dungeon.combat-resolved.v1",
+      "arguments": {}
+    },
+    {
+      "source": "dungeon.progression",
+      "vhost": "/",
+      "destination": "leaderboard.dungeon-acceptance",
+      "destination_type": "queue",
+      "routing_key": "dungeon.combat-resolved.v1",
+      "arguments": {}
+    },
+    {
+      "source": "rewards.progression",
+      "vhost": "/",
+      "destination": "combat.reward-confirmation",
+      "destination_type": "queue",
+      "routing_key": "rewards.combat-confirmed.v1",
       "arguments": {}
     }
   ]

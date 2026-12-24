@@ -1,0 +1,36 @@
+# Combat rapproche les deux preuves avant de publier la fin du combat.
+# Le Secret est créé par _scripts/bootstrap-data-services-secrets.ps1.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+spec:
+  template:
+    spec:
+      containers:
+        - name: api
+          env:
+            - name: RabbitMq__ConsumeCombatProofs
+              value: "true"
+            - name: RabbitMq__DungeonAcceptanceQueueName
+              value: combat.dungeon-acceptance
+            - name: RabbitMq__RewardConfirmationQueueName
+              value: combat.reward-confirmation
+            - name: RabbitMq__ExchangeName
+              value: combat.events
+            - name: RabbitMq__HostName
+              value: rabbitmq.rabbitmq.svc.cluster.local
+            - name: RabbitMq__Port
+              value: "5672"
+            - name: RabbitMq__VirtualHost
+              value: /
+            - name: RabbitMq__UserName
+              valueFrom:
+                secretKeyRef:
+                  name: rabbitmq-credentials
+                  key: username
+            - name: RabbitMq__Password
+              valueFrom:
+                secretKeyRef:
+                  name: rabbitmq-credentials
+                  key: password

@@ -1,6 +1,6 @@
 # The public site reads the ranking and player history anonymously.
 # Only the dedicated public/players subtree is added. The authenticated
-# /players/me/profile and statistics routes stay on the JWT ingress.
+# /players/me/profile, statistics and achievements routes stay on the JWT ingress.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:

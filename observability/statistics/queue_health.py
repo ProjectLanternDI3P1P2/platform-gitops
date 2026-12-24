@@ -8,9 +8,14 @@ import sys
 CONSUMERS = {
     "leaderboard.raw-events": "leaderboard",
     "reward.combat-resolved": "rewards",
+    "combat.dungeon-acceptance": "combat",
+    "combat.reward-confirmation": "combat",
+    "leaderboard.dungeon-acceptance": "leaderboard",
     "leaderboard.combat-xp": "leaderboard",
     "player.level-up": "player",
 }
+# Basic.Get workers poll a queue without registering a subscription.
+POLLED = {"reward.combat-resolved", "combat.dungeon-acceptance", "combat.reward-confirmation"}
 QUEUES = set(CONSUMERS) | {f"{queue}.dead" for queue in CONSUMERS}
 SAMPLE = re.compile(r'rabbitmq_(?:detailed_)?queue_(messages|consumers)\{([^}]*)\}\s+(\S+)')
 LABEL = re.compile(r'(\w+)="((?:[^"\\]|\\.)*)"')
@@ -55,14 +60,15 @@ def check(lines, max_depth=None):
 
         depth, readers = series["messages"], series["consumers"]
         if queue in CONSUMERS:
-            alarm = readers == 0 or (max_depth is not None and depth > max_depth)
+            unexpected_readers = readers > 0 if queue in POLLED else readers == 0
+            alarm = unexpected_readers or (max_depth is not None and depth > max_depth)
         else:
             alarm = depth > 0 or readers > 0
         if alarm:
             status = max(status, 1)
         print(
             f"{'ALERT' if alarm else 'OK'} {queue} owner={CONSUMERS.get(queue, 'DLQ')} "
-            f"messages={depth} consumers={readers}"
+            f"messages={depth} consumers={readers}" + (" mode=poll" if queue in POLLED else "")
         )
     return status
 

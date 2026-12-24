@@ -30,6 +30,10 @@ spec:
               value: "true"
             - name: RabbitMq__ConsumeCombatXp
               value: "true"
+            - name: RabbitMq__ConsumeCombatAcceptances
+              value: "true"
+            - name: RabbitMq__AcceptanceQueueName
+              value: leaderboard.dungeon-acceptance
             - name: RabbitMq__PublishXpAwards
               value: "true"
             - name: RabbitMq__HostName

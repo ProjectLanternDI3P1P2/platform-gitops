@@ -8,8 +8,16 @@ possède une file de rejet durable portant le suffixe `.dead`.
 |---|---|---|
 | `leaderboard.raw-events` | Leaderboard | Les cinq échanges d’événements |
 | `reward.combat-resolved` | Rewards | `dungeon.progression` |
+| `combat.dungeon-acceptance` | Combat | `dungeon.progression` |
+| `leaderboard.dungeon-acceptance` | Leaderboard | `dungeon.progression` |
+| `combat.reward-confirmation` | Combat | `rewards.progression` |
 | `leaderboard.combat-xp` | Leaderboard | `rewards.progression` |
 | `player.level-up` | Player | `progression.events` |
+
+Le même `dungeon.combat-resolved.v1` arrive dans trois files distinctes. Rewards,
+Combat et Leaderboard peuvent ainsi traiter chacun sa copie. Combat reçoit
+également `rewards.combat-confirmed.v1` avant de publier sa fin de combat.
+Les messages de preuve restent sur les échanges privés de progression.
 
 La livraison de `progression.level-up.v1` vers Player et vers la collecte est
 intentionnelle. Les deux consommateurs doivent conserver leur propre file.
@@ -25,8 +33,8 @@ python3 -B -m unittest discover -s observability/statistics -v
 ```
 
 La CI vérifie les définitions réellement montées par le Job de provisioning,
-les autorisations de lecture des comptes applicatifs et les options des
-Deployments après rendu Kustomize. Aucun accès au cluster n’est nécessaire.
+les autorisations de lecture et d’écriture, les options des Deployments après
+rendu Kustomize et l’authentification du chemin des succès sur les deux domaines. Aucun accès au cluster n’est nécessaire.
 
 ## Vérification en préproduction
 
@@ -35,19 +43,20 @@ les options de collecte et de progression des déploiements, utiliser `jq`.
 
 ```bash
 kubectl config current-context
-for app in player dungeon rewards leaderboard; do
+for app in player dungeon combat rewards leaderboard; do
   kubectl -n "$app" get deployment "$app-api" -o json |
     jq -r '.metadata.name, (.spec.template.spec.containers[0].env[]
-      | select(.name | test("^(RabbitMq__(Enabled|ConsumeCombatXp|PublishXpAwards)|RawEventConsumer__(Enabled|TopologyProvisioned))$"))
+      | select(.name | test("^(RabbitMq__(Enabled|ConsumeCombatXp|ConsumeCombatProofs|ConsumeCombatAcceptances|PublishCombatConfirmations|PublishXpAwards|DungeonAcceptanceQueueName|RewardConfirmationQueueName|AcceptanceQueueName)|RawEventConsumer__(Enabled|TopologyProvisioned))$"))
       | "  \\(.name)=\\(.value)")'
 done
 ```
 
-Player et Dungeon activent RabbitMQ. Leaderboard active les cinq options.
-Rewards active le traitement des XP avec `ConsumeCombatXp=true`, indépendamment
-de l’outbox générique qui reste désactivée dans cet overlay. Ce contrôle lit
-la configuration déployée. Confirmer l’existence de consommateurs avec les
-métriques du broker.
+Player et Dungeon activent RabbitMQ. Leaderboard active notamment
+`ConsumeCombatAcceptances` en plus des options de collecte et de progression.
+Rewards active `ConsumeCombatXp` et `PublishCombatConfirmations`. Combat active
+`ConsumeCombatProofs`. Ces traitements fonctionnent indépendamment de l’outbox
+générique dans les overlays Combat et Rewards. Vérifier les noms de files dans
+le tableau ci-dessus puis contrôler les métriques du broker.
 
 Dans un premier terminal, ouvrir un tunnel local vers le port Prometheus.
 Ne pas exposer l’interface de gestion et ne fournir aucun mot de passe.
@@ -70,9 +79,17 @@ curl --fail --silent --show-error --max-time 10 \
 
 | Code | État | Action |
 |---|---|---|
-| 0 | OK | Chaque file active a au moins un consommateur. Les files de rejet sont vides et sans lecteur. |
-| 1 | ALERT | Rechercher le consommateur absent, les rejets ou un lecteur de file de rejet inattendu. L’option `--max-depth N` alerte aussi au-delà de N messages en attente ou sans acquittement par file active. Calibrer N selon le trafic. |
+| 0 | OK | Les abonnements correspondent au mode de lecture attendu. Les files de rejet sont vides et sans lecteur. |
+| 1 | ALERT | Rechercher un abonnement absent ou inattendu et les éventuels rejets. L’option `--max-depth N` alerte aussi au-delà de N messages en attente ou sans acquittement par file active. Calibrer N selon le trafic. |
 | 2 | UNKNOWN | Contrôler le tunnel, le vhost `/`, les métriques et le Job de provisioning. Un échantillon incomplet ne prouve pas une file vide. |
+
+Les trois files de Rewards et Combat apparaissent avec `mode=poll`. Leurs services
+utilisent `Basic.Get`. Il est donc normal que le broker annonce zéro abonné.
+Un abonné sur ces files déclenche une alerte. Pour vérifier que les workers
+tournent, surveiller leur profondeur avec `--max-depth`, renouveler la mesure
+pendant un combat témoin et contrôler les journaux des deux services en cas
+d’accumulation. Une file vide ne permet pas de confirmer la disponibilité
+d’un worker en interrogation périodique.
 
 Ces codes sont utilisables par une sonde externe. Le contrôle ponctuel ne déploie
 aucun agent et ne crée aucune notification. Le nombre de consommateurs ne prouve
