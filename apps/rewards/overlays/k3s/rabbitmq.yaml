@@ -9,6 +9,14 @@ spec:
       containers:
         - name: api
           env:
+            - name: RabbitMq__PublishInventoryFacts
+              value: "true"
+            - name: RabbitMq__ConsumeRunClosures
+              value: "true"
+            - name: RabbitMq__RunClosureQueueName
+              value: "reward.dungeon-run-ended"
+            - name: RabbitMq__ExchangeName
+              value: "rewards.events"
             - name: RabbitMq__ConsumeCombatXp
               value: "true"
             - name: RabbitMq__PublishCombatConfirmations

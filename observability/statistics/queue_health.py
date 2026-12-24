@@ -7,6 +7,7 @@ import sys
 
 CONSUMERS = {
     "leaderboard.raw-events": "leaderboard",
+    "reward.dungeon-run-ended": "rewards",
     "reward.combat-resolved": "rewards",
     "combat.dungeon-acceptance": "combat",
     "combat.reward-confirmation": "combat",

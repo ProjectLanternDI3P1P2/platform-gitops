@@ -55,6 +55,7 @@ suivre la [procédure de contrôle de la collecte](../../observability/statistic
 
 | Exchange | Clé | File | Consommateur |
 | --- | --- | --- | --- |
+| `dungeon.events` | `dungeon.dungeon-run-ended.v1` | `reward.dungeon-run-ended` | Rewards |
 | `dungeon.progression` | `dungeon.combat-resolved.v1` | `reward.combat-resolved` | Rewards |
 | `dungeon.progression` | `dungeon.combat-resolved.v1` | `combat.dungeon-acceptance` | Combat |
 | `dungeon.progression` | `dungeon.combat-resolved.v1` | `leaderboard.dungeon-acceptance` | Leaderboard |
@@ -69,6 +70,15 @@ rapproche l’acceptation du donjon et la confirmation de Rewards avant de publi
 `combat.combat-completed.v1` sur `combat.events`. Les preuves restent privées.
 Les liaisons `#` de la collecte brute restent limitées aux cinq échanges d’événements.
 Les crédits et les changements de niveau rejoignent donc aussi `leaderboard.raw-events`.
+Pour le lot C, installer d’abord la topologie et le lecteur Leaderboard.
+Les lots de détails `combat.evidence-batch.v1`, `dungeon.evidence-batch.v1`
+et `rewards.evidence-batch.v1` utilisent les liaisons `#` existantes de la
+collecte. La fin de run est également livrée séparément à Rewards, qui publie
+les bilans d’inventaire avec `ConsumeRunClosures` et `PublishInventoryFacts`.
+Combat utilise `PublishEvidence` avec `ConsumeCombatProofs`. Déployer les
+producteurs après leurs migrations. Pour suspendre ces flux, désactiver les
+indicateurs correspondants en conservant les files et leurs messages.
+
 Chaque nouvelle file quorum possède une file de rejet durable suffixée `.dead`.
 Après correction d'une erreur, rejouer sur la file d'origine avec les identifiants initiaux.
 

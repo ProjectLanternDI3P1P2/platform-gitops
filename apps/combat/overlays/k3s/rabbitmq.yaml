@@ -10,6 +10,8 @@ spec:
       containers:
         - name: api
           env:
+            - name: RabbitMq__PublishEvidence
+              value: "true"
             - name: RabbitMq__ConsumeCombatProofs
               value: "true"
             - name: RabbitMq__DungeonAcceptanceQueueName

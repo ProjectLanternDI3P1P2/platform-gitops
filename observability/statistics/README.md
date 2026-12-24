@@ -7,6 +7,7 @@ possède une file de rejet durable portant le suffixe `.dead`.
 | File | Consommateur attendu | Source |
 |---|---|---|
 | `leaderboard.raw-events` | Leaderboard | Les cinq échanges d’événements |
+| `reward.dungeon-run-ended` | Rewards | `dungeon.events` |
 | `reward.combat-resolved` | Rewards | `dungeon.progression` |
 | `combat.dungeon-acceptance` | Combat | `dungeon.progression` |
 | `leaderboard.dungeon-acceptance` | Leaderboard | `dungeon.progression` |
@@ -22,6 +23,10 @@ Les messages de preuve restent sur les échanges privés de progression.
 La livraison de `progression.level-up.v1` vers Player et vers la collecte est
 intentionnelle. Les deux consommateurs doivent conserver leur propre file.
 La file `player.dungeon-run-ended` est déclarée par Player et reste hors de ce contrôle.
+La file `reward.dungeon-run-ended` dispose de son propre abonnement à la clôture
+pour rapprocher les mouvements d’inventaire par héros, y compris les bilans à zéro.
+Vérifier que son consommateur est actif et que sa file de rejet est vide avant
+de tester une victoire sans consommable.
 
 ## Validation hors cluster
 
@@ -46,14 +51,15 @@ kubectl config current-context
 for app in player dungeon combat rewards leaderboard; do
   kubectl -n "$app" get deployment "$app-api" -o json |
     jq -r '.metadata.name, (.spec.template.spec.containers[0].env[]
-      | select(.name | test("^(RabbitMq__(Enabled|ConsumeCombatXp|ConsumeCombatProofs|ConsumeCombatAcceptances|PublishCombatConfirmations|PublishXpAwards|DungeonAcceptanceQueueName|RewardConfirmationQueueName|AcceptanceQueueName)|RawEventConsumer__(Enabled|TopologyProvisioned))$"))
+      | select(.name | test("^(RabbitMq__(Enabled|ConsumeCombatXp|ConsumeCombatProofs|ConsumeCombatAcceptances|PublishCombatConfirmations|PublishEvidence|PublishInventoryFacts|ConsumeRunClosures|RunClosureQueueName|PublishXpAwards|DungeonAcceptanceQueueName|RewardConfirmationQueueName|AcceptanceQueueName)|RawEventConsumer__(Enabled|TopologyProvisioned))$"))
       | "  \\(.name)=\\(.value)")'
 done
 ```
 
 Player et Dungeon activent RabbitMQ. Leaderboard active notamment
 `ConsumeCombatAcceptances` en plus des options de collecte et de progression.
-Rewards active `ConsumeCombatXp` et `PublishCombatConfirmations`. Combat active
+Rewards active `ConsumeCombatXp`, `PublishCombatConfirmations`,
+`ConsumeRunClosures` et `PublishInventoryFacts`. Combat active `PublishEvidence` et
 `ConsumeCombatProofs`. Ces traitements fonctionnent indépendamment de l’outbox
 générique dans les overlays Combat et Rewards. Vérifier les noms de files dans
 le tableau ci-dessus puis contrôler les métriques du broker.
