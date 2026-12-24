@@ -336,6 +336,14 @@
       "vhost": "/",
       "destination": "reward.dungeon-run-ended",
       "destination_type": "queue",
+      "routing_key": "dungeon.dungeon-run-started.v1",
+      "arguments": {}
+    },
+    {
+      "source": "dungeon.events",
+      "vhost": "/",
+      "destination": "reward.dungeon-run-ended",
+      "destination_type": "queue",
       "routing_key": "dungeon.dungeon-run-ended.v1",
       "arguments": {}
     }

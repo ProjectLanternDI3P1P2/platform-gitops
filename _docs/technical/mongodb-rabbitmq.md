@@ -40,9 +40,10 @@
   Leaderboard ne l'exécute jamais (seuls les tests l'appellent). Une évolution du schéma
   côté `leaderboard-backend` doit être reportée dans `bootstrap-job.yaml`.
   `leaderboard-migrator` reste disponible pour les migrations futures.
-- **Topologie RabbitMQ.** Le Job `rabbitmq-provisioning` importe
-  [les définitions Leaderboard](../../platform/rabbitmq/leaderboard-definitions.json), également
-  utilisées par Docker Compose. Les cinq exchanges producteurs sont liés directement à la file
+- **Topologie RabbitMQ.** Avant l’activation du lot E, le Job `rabbitmq-provisioning` importe
+  [la définition historique](../../platform/rabbitmq/leaderboard-legacy.json).
+  [La définition complète](../../platform/rabbitmq/leaderboard-definitions.json) utilisée par
+  Docker Compose ajoute la liaison de début de donjon vers Rewards. Les cinq exchanges producteurs sont liés directement à la file
   quorum `leaderboard.raw-events` avec `#`. Le broker rejette les messages vers la file quorum
   `leaderboard.raw-events.dead` via l'exchange par défaut. Avec
   `RawEventConsumer__TopologyProvisioned=true`, Leaderboard consomme la file provisionnée avec un
@@ -55,7 +56,7 @@ suivre la [procédure de contrôle de la collecte](../../observability/statistic
 
 | Exchange | Clé | File | Consommateur |
 | --- | --- | --- | --- |
-| `dungeon.events` | `dungeon.dungeon-run-ended.v1` | `reward.dungeon-run-ended` | Rewards |
+| `dungeon.events` | `dungeon.dungeon-run-ended.v1` et, après [activation du lot E](../../observability/statistics/README.md), `dungeon.dungeon-run-started.v1` | `reward.dungeon-run-ended` | Rewards |
 | `dungeon.progression` | `dungeon.combat-resolved.v1` | `reward.combat-resolved` | Rewards |
 | `dungeon.progression` | `dungeon.combat-resolved.v1` | `combat.dungeon-acceptance` | Combat |
 | `dungeon.progression` | `dungeon.combat-resolved.v1` | `leaderboard.dungeon-acceptance` | Leaderboard |
