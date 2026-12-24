@@ -115,6 +115,7 @@ class TopologyTests(unittest.TestCase):
             "player": {"RabbitMq__Enabled": "true", "RabbitMq__ExchangeName": "player.events"},
             "dungeon": {"RabbitMq__Enabled": "true", "RabbitMq__ExchangeName": "dungeon.events"},
             "combat": {
+                "RabbitMq__PublishBestiary": "true",
                 "RabbitMq__PublishEvidence": "true",
                 "RabbitMq__ConsumeCombatProofs": "true",
                 "RabbitMq__DungeonAcceptanceQueueName": "combat.dungeon-acceptance",
@@ -122,6 +123,7 @@ class TopologyTests(unittest.TestCase):
                 "RabbitMq__ExchangeName": "combat.events",
             },
             "rewards": {
+                "RabbitMq__PublishContextFacts": "true",
                 "RabbitMq__PublishInventoryFacts": "true",
                 "RabbitMq__ConsumeRunClosures": "true",
                 "RabbitMq__RunClosureQueueName": "reward.dungeon-run-ended",
@@ -160,7 +162,12 @@ class TopologyTests(unittest.TestCase):
                     self.assertEqual({"name": "rabbitmq-credentials", "key": key}, reference)
 
     def test_achievement_reads_only_match_authenticated_ingress(self):
-        path = "/api/leaderboard/v1/players/me/heroes/example/achievements"
+        self.assert_private_route("/api/leaderboard/v1/players/me/heroes/example/achievements")
+
+    def test_wallet_statistics_only_match_authenticated_ingress(self):
+        self.assert_private_route("/api/leaderboard/v1/players/me/wallet-statistics")
+
+    def assert_private_route(self, path):
         matches = []
         for ingress in render("apps/leaderboard/overlays/k3s"):
             if ingress["kind"] != "Ingress":
