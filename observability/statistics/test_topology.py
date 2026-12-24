@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 RAW_SOURCES = {"player.events", "dungeon.events", "combat.events", "rewards.events", "progression.events"}
 ROUTES = [
     *((source, "#", "leaderboard.raw-events") for source in RAW_SOURCES),
+    ("dungeon.events", "dungeon.dungeon-run-ended.v1", "reward.dungeon-run-ended"),
     ("dungeon.progression", "dungeon.combat-resolved.v1", "reward.combat-resolved"),
     ("dungeon.progression", "dungeon.combat-resolved.v1", "combat.dungeon-acceptance"),
     ("dungeon.progression", "dungeon.combat-resolved.v1", "leaderboard.dungeon-acceptance"),
@@ -114,12 +115,17 @@ class TopologyTests(unittest.TestCase):
             "player": {"RabbitMq__Enabled": "true", "RabbitMq__ExchangeName": "player.events"},
             "dungeon": {"RabbitMq__Enabled": "true", "RabbitMq__ExchangeName": "dungeon.events"},
             "combat": {
+                "RabbitMq__PublishEvidence": "true",
                 "RabbitMq__ConsumeCombatProofs": "true",
                 "RabbitMq__DungeonAcceptanceQueueName": "combat.dungeon-acceptance",
                 "RabbitMq__RewardConfirmationQueueName": "combat.reward-confirmation",
                 "RabbitMq__ExchangeName": "combat.events",
             },
             "rewards": {
+                "RabbitMq__PublishInventoryFacts": "true",
+                "RabbitMq__ConsumeRunClosures": "true",
+                "RabbitMq__RunClosureQueueName": "reward.dungeon-run-ended",
+                "RabbitMq__ExchangeName": "rewards.events",
                 "RabbitMq__ConsumeCombatXp": "true",
                 "RabbitMq__PublishCombatConfirmations": "true",
             },

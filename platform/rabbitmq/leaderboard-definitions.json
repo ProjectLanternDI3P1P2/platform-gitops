@@ -218,6 +218,28 @@
         "x-dead-letter-exchange": "",
         "x-dead-letter-routing-key": "combat.reward-confirmation.dead"
       }
+    },
+    {
+      "name": "reward.dungeon-run-ended.dead",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum"
+      }
+    },
+    {
+      "name": "reward.dungeon-run-ended",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum",
+        "x-overflow": "reject-publish",
+        "x-dead-letter-strategy": "at-least-once",
+        "x-dead-letter-exchange": "",
+        "x-dead-letter-routing-key": "reward.dungeon-run-ended.dead"
+      }
     }
   ],
   "bindings": [
@@ -307,6 +329,14 @@
       "destination": "combat.reward-confirmation",
       "destination_type": "queue",
       "routing_key": "rewards.combat-confirmed.v1",
+      "arguments": {}
+    },
+    {
+      "source": "dungeon.events",
+      "vhost": "/",
+      "destination": "reward.dungeon-run-ended",
+      "destination_type": "queue",
+      "routing_key": "dungeon.dungeon-run-ended.v1",
       "arguments": {}
     }
   ]

@@ -27,6 +27,10 @@ class HealthTests(unittest.TestCase):
             lines.append(f'{prefix}queue_messages{{vhost="other",queue="leaderboard.raw-events"}} 9999')
             self.assert_status(lines, 0, "OK leaderboard.raw-events ", max_depth=0)
 
+    def test_inventory_closure_requires_an_independent_subscription(self):
+        for queue, sample in (("reward.dungeon-run-ended", (1, 0)), ("reward.dungeon-run-ended.dead", (1, 0))):
+            self.assert_status(scrape({queue: sample}), 1, f"ALERT {queue} ")
+
     def test_raw_consumer_down_keeps_reporting_reward(self):
         lines = list(scrape({"leaderboard.raw-events": (12, 0)}))
         self.assert_status(lines, 1, "ALERT leaderboard.raw-events ")

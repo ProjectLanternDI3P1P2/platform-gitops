@@ -33,7 +33,7 @@ data:
 
     user combat '^combat[.]events$' '^combat[.]events$' '^combat[.](dungeon-acceptance|reward-confirmation)$'
     user dungeon '^dungeon[.](events|progression)$' '^dungeon[.](events|progression)$' '^$'
-    user rewards '^rewards[.]events$' '^rewards[.](events|progression)$' '^reward[.]combat-resolved$'
+    user rewards '^rewards[.]events$' '^rewards[.](events|progression)$' '^reward[.](combat-resolved|dungeon-run-ended)$'
     # Le Job déclare les files de progression et leurs liaisons.
     # Player déclare lui-même sa file des fins de run, liée à dungeon.events.
     user player '^player[.](events|dungeon-run-ended)$' '^player[.](events|dungeon-run-ended)$' \
