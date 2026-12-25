@@ -28,8 +28,8 @@ patches:
 # Déployer une nouvelle version = changer le tag. Toujours un tag fixe (vX.Y.Z), jamais "latest".
 images:
   - name: 10.4.111.200:18443/lantern/player-backend
-    newTag: v1.16.0
-    digest: sha256:9d2121b08d79c81725a4d276c3755196275c15ac89cb8f4a7b20fbee72e171e9
+    newTag: v1.17.0
+    digest: sha256:cbc8e5f7026e56632bf2b1ba92935f42071e753bf0c6dc14dc4dbc16836a5400
 
 # Run after this overlay's patches so the migration targets the same schema.
 replacements:
