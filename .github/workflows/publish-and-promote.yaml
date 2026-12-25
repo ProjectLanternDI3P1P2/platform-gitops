@@ -9,6 +9,11 @@ on:
       image:
         required: true
         type: string
+      expected_contracts:
+        description: JSON of stable .NET contract versions and NuGet DLL hashes from the release restore.
+        required: false
+        type: string
+        default: ""
       prebuild_on_github:
         description: Build the image on a GitHub-hosted runner, then transfer it to the Harbor runner.
         required: false
@@ -161,14 +166,67 @@ jobs:
           secrets: |
             github_packages_credentials=Username=${{ github.actor }};Password=${{ github.token }};ValidAuthenticationTypes=Basic
 
+      # Inspect the exact local image without running the application or pulling from Harbor.
+      # A missing output from the caller is a failure for backends. Other images do not use .NET.
+      - name: Verify packaged .NET contracts
+        id: contracts
+        if: contains(fromJSON('["leaderboard","player","combat","dungeon","rewards"]'), inputs.application)
+        env:
+          EXPECTED_CONTRACTS: ${{ inputs.expected_contracts }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          service="${APPLICATION/rewards/reward}"
+          service="${service^}"
+          owner="$service.Contracts"
+          image_id=$(docker image inspect --format '{{.Id}}' "lantern-prebuilt:${GITHUB_SHA}")
+          container=$(docker create --pull=never "$image_id")
+          trap 'docker rm -v "$container" >/dev/null' EXIT
+          read_file() {
+            docker cp "$container:/app/$1" - | tar -xO
+          }
+
+          # Compare the active .NET target, its assembly versions and the package inventory.
+          read_file "$service.Presentation.deps.json" |
+            jq -se --arg owner "$owner" --argjson expected "$EXPECTED_CONTRACTS" '
+              def contract: test("^(Leaderboard|Player|Combat|Reward|Dungeon)\\.Contracts$"; "i");
+              def inventory: keys | map(select(split("/")[0] | contract));
+              if length == 1 then .[0] else error("Expected one .deps.json document") end |
+              ($expected | to_entries | map(.key + "/" + .value.version) | sort) as $keys |
+              .targets[.runtimeTarget.name] as $target |
+              ($expected | has($owner)) and
+              ($target | inventory) == $keys and (.libraries | inventory) == $keys and
+              all($keys[];
+                . as $id | split("/") as [$package, $version] |
+                ($package | contract) and ($version | test("^[1-9][0-9]*\\.0\\.0$")) and
+                any($target[$id].runtime | to_entries[];
+                  (.key | split("/") | last) == ($package + ".dll") and
+                  .value.assemblyVersion == ($version + ".0")))
+            ' >/dev/null || { echo "Image contract inventory differs from the release restore" >&2; exit 1; }
+
+          # The service builds its own contract from source. Every external DLL must match NuGet.
+          jq -r 'to_entries[] | [.key, (.value.sha256 // "-")] | @tsv' <<< "$EXPECTED_CONTRACTS" |
+            while IFS=$'\t' read -r package digest; do
+              actual=$(read_file "$package.dll" | sha256sum | cut -d' ' -f1)
+              if [[ "$actual" == "$(sha256sum </dev/null | cut -d' ' -f1)" ]]; then
+                echo "Missing or empty DLL for $package" >&2
+                exit 1
+              elif [[ "$package" != "$owner" && "$digest" != "$actual" ]]; then
+                echo "Restored and packaged DLLs differ for $package" >&2
+                exit 1
+              fi
+            done
+          echo "image_id=$image_id" >> "$GITHUB_OUTPUT"
+
       - name: Tag and push image
         shell: bash
         env:
           TAGS: ${{ steps.image.outputs.tags }}
+          VERIFIED_IMAGE: ${{ steps.contracts.outputs.image_id }}
         run: |
           set -euo pipefail
           while IFS= read -r tag; do
-            docker tag "lantern-prebuilt:${GITHUB_SHA}" "${tag}"
+            docker tag "${VERIFIED_IMAGE:-lantern-prebuilt:${GITHUB_SHA}}" "${tag}"
             docker push "${tag}"
           done <<< "${TAGS}"
 
