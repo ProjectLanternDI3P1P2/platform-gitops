@@ -12,5 +12,5 @@ patches:
 
 images:
   - name: 10.4.111.200:18443/lantern/frontend-public
-    newTag: v0.8.0
-    digest: sha256:c95849c0a03c1f7a17c2be10c3dffbf8d5befe7a07d78a783a78d865cf837b80
+    newTag: v0.9.0
+    digest: sha256:6781ee976f25fa951750e782de1dc4b99b9603bde39a83bc9a6b06986ab4c81e
