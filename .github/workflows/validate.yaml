@@ -72,6 +72,7 @@ jobs:
         run: |
           python3 -m pip install --only-binary :all: --disable-pip-version-check PyYAML==6.0.2
           python3 .github/scripts/validate-migration-jobs.py
+          python3 .github/scripts/validate-image-contracts.py
 
       - name: Validate statistics queues, consumers and rendered application flags
         run: python3 -B -m unittest discover -s observability/statistics
