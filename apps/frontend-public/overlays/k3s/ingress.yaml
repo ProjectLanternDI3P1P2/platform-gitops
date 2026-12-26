@@ -30,3 +30,49 @@ spec:
                 port:
                   name: http
 
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: frontend-public-sign-in
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: web
+    # The sign-in page takes precedence over Keycloak's /auth prefix.
+    traefik.ingress.kubernetes.io/router.priority: "100"
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: public.lantern.diiage
+      http:
+        paths:
+          - path: /auth
+            pathType: Exact
+            backend:
+              service:
+                name: frontend-public
+                port:
+                  name: http
+          - path: /auth/
+            pathType: Exact
+            backend:
+              service:
+                name: frontend-public
+                port:
+                  name: http
+    - host: groupe7.diiage.org
+      http:
+        paths:
+          - path: /auth
+            pathType: Exact
+            backend:
+              service:
+                name: frontend-public
+                port:
+                  name: http
+          - path: /auth/
+            pathType: Exact
+            backend:
+              service:
+                name: frontend-public
+                port:
+                  name: http
