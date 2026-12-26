@@ -11,3 +11,5 @@ spec:
           env:
             - name: Grpc__Dungeon__Address
               value: http://dungeon-api.dungeon.svc.cluster.local:8081
+            - name: Grpc__Rewards__Address
+              value: http://rewards-api.rewards.svc.cluster.local:8081
