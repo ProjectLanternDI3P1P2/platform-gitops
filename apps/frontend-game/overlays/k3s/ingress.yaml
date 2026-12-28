@@ -6,6 +6,7 @@ metadata:
   annotations:
     traefik.ingress.kubernetes.io/router.entrypoints: web
     traefik.ingress.kubernetes.io/router.priority: "100"
+    traefik.ingress.kubernetes.io/router.middlewares: frontend-game-https-redirect@kubernetescrd,frontend-game-compress@kubernetescrd
 spec:
   ingressClassName: traefik
   rules:
