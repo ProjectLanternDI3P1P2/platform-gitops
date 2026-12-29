@@ -1,4 +1,5 @@
 # Test of T15.3: exempts only the test pod t2-unsigned from the signature policy.
+# Exceptions are only accepted in the namespace kyverno-exceptions.
 # Apply it after the four cases, then re-apply 02-unsigned.yaml (see
 # _docs/technical/image-admission-exceptions.md, section 4). Delete it when done.
 # Not in the admission-tests folder itself: the test loop applies *.yaml of that folder.
@@ -6,7 +7,7 @@ apiVersion: policies.kyverno.io/v1
 kind: PolicyException
 metadata:
   name: exc-test-t2-unsigned-20261216
-  namespace: kyverno
+  namespace: kyverno-exceptions
   annotations:
     lantern.diiage/work-item: "T15.3"
     lantern.diiage/approved-by: "test, no real approval"
