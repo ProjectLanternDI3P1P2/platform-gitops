@@ -6,6 +6,7 @@ namespace: frontend-game
 resources:
   - ../../base
   - ingress.yaml
+  - middlewares.yaml
 
 patches:
   - path: env.yaml

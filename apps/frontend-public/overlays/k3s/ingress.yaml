@@ -5,10 +5,11 @@ metadata:
   annotations:
     traefik.ingress.kubernetes.io/router.entrypoints: web
     traefik.ingress.kubernetes.io/router.priority: "1"
+    traefik.ingress.kubernetes.io/router.middlewares: frontend-public-https-redirect@kubernetescrd,frontend-public-compress@kubernetescrd
 spec:
   ingressClassName: traefik
   rules:
-    - host: public.lantern.diiage
+    - host: groupe7.diiage.org
       http:
         paths:
           - path: /
@@ -19,7 +20,20 @@ spec:
                 port:
                   name: http
 
-    - host: groupe7.diiage.org
+---
+# The internal host has no certificate: compressed, never redirected to HTTPS.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: frontend-public-internal
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: web
+    traefik.ingress.kubernetes.io/router.priority: "1"
+    traefik.ingress.kubernetes.io/router.middlewares: frontend-public-compress@kubernetescrd
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: public.lantern.diiage
       http:
         paths:
           - path: /
