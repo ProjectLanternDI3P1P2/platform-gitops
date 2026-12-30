@@ -1,6 +1,6 @@
 # Traefik routes only the public resources owned by Combat: the fight hub and the monster
-# catalogue. The service's gRPC port remains available exclusively through Kubernetes
-# service discovery.
+# catalogue and authenticated run recaps. The gRPC port remains available exclusively
+# through Kubernetes service discovery.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -14,6 +14,13 @@ spec:
     - host: api.lantern.diiage
       http:
         paths:
+          - path: /api/v1/combats/runs
+            pathType: Prefix
+            backend:
+              service:
+                name: combat-api
+                port:
+                  name: http
           - path: /hubs/combats
             pathType: Prefix
             backend:
@@ -33,6 +40,13 @@ spec:
     - host: groupe7.diiage.org
       http:
         paths:
+          - path: /api/v1/combats/runs
+            pathType: Prefix
+            backend:
+              service:
+                name: combat-api
+                port:
+                  name: http
           - path: /hubs/combats
             pathType: Prefix
             backend:
